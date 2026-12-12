@@ -172,6 +172,8 @@ Stop:
 docker compose down
 ```
 
+`make compose-smoke` runs the whole cycle unattended: it builds and starts both containers, waits for readiness, sends one event and checks that it was routed with no warnings or errors, stops the service and checks for a clean shutdown with exit code 0, and then removes the containers. CI runs it on every push to main and on every pull request.
+
 ## Debugging With Delve
 
 Start fake APIs first:

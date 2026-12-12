@@ -28,7 +28,8 @@ make test-race
 # Enforce statement coverage gate across both modules (>= 90% per package with test files; override via COVERAGE_MIN=95)
 make coverage
 
-# CI (.github/workflows/ci.yml) runs gofmt -l, make verify, make test-race, and make coverage on pushes to main and on pull requests.
+# CI (.github/workflows/ci.yml) runs gofmt -l, make verify, make test-race, and make coverage on pushes to main and on pull requests,
+# plus a separate job that runs make compose-smoke (scripts/compose-smoke.sh: docker compose build/up, one routed event, clean SIGTERM shutdown).
 
 # Static analysis (go vet is the repository's standard check)
 make vet
