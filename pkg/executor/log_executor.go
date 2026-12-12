@@ -18,6 +18,15 @@ func (e *LogExecutor) Type() string {
 	return "log"
 }
 
+// ValidateAction checks that params.template parses.
+func (e *LogExecutor) ValidateAction(action ruleengine.Action) error {
+	templateVal, _ := action.Params["template"].(string)
+	if err := ParseTemplate(templateVal); err != nil {
+		return fmt.Errorf("log action template: %w", err)
+	}
+	return nil
+}
+
 func (e *LogExecutor) Execute(ctx context.Context, msg ruleengine.Message, action ruleengine.Action) error {
 	level, _ := action.Params["level"].(string)
 	templateVal, _ := action.Params["template"].(string)

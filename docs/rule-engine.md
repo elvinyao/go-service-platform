@@ -41,6 +41,8 @@ Conditions can read:
 - `timestamp`
 - `payload.<path>` and `metadata.<path>`, where a path walks nested objects by key and lists by zero-based index, such as `payload.channel.type` or `payload.mentions.0`
 
+A path walks any map with string keys (from YAML or JSON, or typed Go values such as `map[string]string`), slices, and arrays, following pointers along the way. It does not walk into Go structs: put struct data into the payload as maps.
+
 Every path segment must be non-empty, so fields such as `payload..id` are rejected during rule validation.
 
 ## Conditions
@@ -64,6 +66,8 @@ A condition is either a comparison (`field`, `op`, `value`) or one logical group
 Values are compared in normalized text form, so the number `3` equals the text `"3"`. Numeric operators accept numbers and numeric text; anything else does not match.
 
 Add `ignore_case: true` to compare text case-insensitively. It applies to every operator except the numeric and existence ones.
+
+A fixed field that is empty (an empty string, or a zero `timestamp`) counts as absent. A `payload` or `metadata` path is present whenever its key is, even if the value is `null`.
 
 A field that is absent from the message never matches, including for `ne`, `not_contains`, and `not_in`. Only `not_exists` matches an absent field. Use a `not` group when "absent or different" is the intent.
 

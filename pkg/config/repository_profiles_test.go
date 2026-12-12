@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/elvinyao/go-service-platform/pkg/config"
+	"github.com/elvinyao/go-service-platform/pkg/executor"
+	"github.com/elvinyao/go-service-platform/pkg/mattermost"
 	"github.com/elvinyao/go-service-platform/pkg/ruleengine"
 )
 
@@ -116,5 +118,48 @@ func TestRepositoryWorkflowRulesLoad(t *testing.T) {
 				t.Fatalf("executors = %+v, want %+v", executors, tt.executors)
 			}
 		})
+	}
+}
+
+// TestRepositoryRulesPassActionValidation runs the startup parameter checks of
+// the built-in executors over every rule file shipped in the repository.
+func TestRepositoryRulesPassActionValidation(t *testing.T) {
+	validators := map[string]executor.ActionValidator{
+		"log":                           executor.NewLogExecutor(),
+		"http":                          executor.NewHTTPExecutor(),
+		mattermost.PostExecutorType:     mattermost.NewPostExecutor(nil),
+		mattermost.ReactionExecutorType: mattermost.NewReactionExecutor(nil),
+	}
+	paths, err := filepath.Glob(filepath.Join("..", "..", "examples", "rules", "*.yaml"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("find example rules: %v (%d files)", err, len(paths))
+	}
+	paths = append(paths,
+		filepath.Join("..", "..", "config", "workflow-rules.yaml"),
+		filepath.Join("..", "..", "config", "profiles", "demo", "workflow-rules.yaml"),
+		filepath.Join("..", "..", "config", "profiles", "mattermost", "workflow-rules.yaml"),
+	)
+
+	validated := 0
+	for _, path := range paths {
+		provider := ruleengine.NewYAMLProvider("yaml", path, ruleengine.DefaultWorkflowName)
+		if err := provider.Start(context.Background()); err != nil {
+			t.Fatalf("load %s: %v", path, err)
+		}
+		for _, rule := range provider.Snapshot(context.Background()).Rules {
+			for _, action := range rule.Actions {
+				validator, ok := validators[action.Executor]
+				if !ok {
+					continue
+				}
+				if err := validator.ValidateAction(action); err != nil {
+					t.Errorf("%s rule %s action %s: %v", path, rule.ID, action.ID, err)
+				}
+				validated++
+			}
+		}
+	}
+	if validated == 0 {
+		t.Fatalf("no actions were validated")
 	}
 }

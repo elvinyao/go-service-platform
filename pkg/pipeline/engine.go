@@ -455,8 +455,14 @@ func validateProviderExecutors(
 				continue
 			}
 			for _, action := range rule.Actions {
-				if _, exists := registry.Get(action.Executor); !exists {
+				registered, exists := registry.Get(action.Executor)
+				if !exists {
 					return fmt.Errorf("provider %s rule %s references unregistered executor %s", providerName, rule.ID, action.Executor)
+				}
+				if validator, ok := registered.(executor.ActionValidator); ok {
+					if err := validator.ValidateAction(action); err != nil {
+						return fmt.Errorf("provider %s rule %s action %s: %w", providerName, rule.ID, action.ID, err)
+					}
 				}
 			}
 		}

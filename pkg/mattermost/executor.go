@@ -40,6 +40,22 @@ func NewPostExecutor(client *Client) *PostExecutor {
 // Type returns "mattermost_post".
 func (e *PostExecutor) Type() string { return PostExecutorType }
 
+// ValidateAction checks the parameters at startup: a template that parses,
+// and channel_id and thread of the right types when given.
+func (e *PostExecutor) ValidateAction(action ruleengine.Action) error {
+	tmpl, _ := action.Params["template"].(string)
+	if tmpl == "" {
+		return errors.New("mattermost_post requires params.template")
+	}
+	if err := executor.ParseTemplate(tmpl); err != nil {
+		return fmt.Errorf("mattermost_post template: %w", err)
+	}
+	if err := optionalParam[string](action, "channel_id"); err != nil {
+		return err
+	}
+	return optionalParam[bool](action, "thread")
+}
+
 // Execute renders the template and creates the post.
 func (e *PostExecutor) Execute(ctx context.Context, message ruleengine.Message, action ruleengine.Action) error {
 	tmpl, _ := action.Params["template"].(string)
@@ -113,6 +129,15 @@ func NewReactionExecutor(client *Client) *ReactionExecutor {
 // Type returns "mattermost_reaction".
 func (e *ReactionExecutor) Type() string { return ReactionExecutorType }
 
+// ValidateAction checks the parameters at startup: emoji is required, and
+// post_id must be a string when given.
+func (e *ReactionExecutor) ValidateAction(action ruleengine.Action) error {
+	if emoji, _ := action.Params["emoji"].(string); emoji == "" {
+		return errors.New("mattermost_reaction requires params.emoji")
+	}
+	return optionalParam[string](action, "post_id")
+}
+
 // Execute adds the reaction.
 func (e *ReactionExecutor) Execute(ctx context.Context, message ruleengine.Message, action ruleengine.Action) error {
 	emoji, _ := action.Params["emoji"].(string)
@@ -127,6 +152,19 @@ func (e *ReactionExecutor) Execute(ctx context.Context, message ruleengine.Messa
 		return executor.Permanent(errors.New("mattermost_reaction needs params.post_id or an event with payload.post.id"))
 	}
 	return e.client.AddReaction(ctx, postID, emoji)
+}
+
+// optionalParam reports an error when params[name] is present but not a T.
+func optionalParam[T any](action ruleengine.Action, name string) error {
+	value, ok := action.Params[name]
+	if !ok {
+		return nil
+	}
+	if _, ok := value.(T); !ok {
+		var zero T
+		return fmt.Errorf("%s params.%s must be a %T, got %T", action.Executor, name, zero, value)
+	}
+	return nil
 }
 
 func payloadString(message ruleengine.Message, path string) string {

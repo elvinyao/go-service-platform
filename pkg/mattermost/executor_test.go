@@ -3,6 +3,7 @@ package mattermost
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/elvinyao/go-service-platform/pkg/executor"
@@ -141,5 +142,45 @@ func TestReactionExecutor(t *testing.T) {
 	}
 	if err := exec.Execute(ctx, ruleengine.Message{}, ruleengine.Action{Params: map[string]interface{}{"emoji": "x"}}); !executor.IsPermanent(err) {
 		t.Fatalf("missing post error = %v", err)
+	}
+}
+
+func TestExecutorsValidateAction(t *testing.T) {
+	post := NewPostExecutor(nil)
+	reaction := NewReactionExecutor(nil)
+	tests := []struct {
+		name      string
+		validator interface {
+			ValidateAction(ruleengine.Action) error
+		}
+		params map[string]interface{}
+		want   string
+	}{
+		{"post valid", post, map[string]interface{}{"template": "hi {{field \"payload.sender.username\"}}", "channel_id": "C1", "thread": true}, ""},
+		{"post missing template", post, map[string]interface{}{}, "requires params.template"},
+		{"post bad template", post, map[string]interface{}{"template": "{{"}, "mattermost_post template"},
+		{"post channel not text", post, map[string]interface{}{"template": "x", "channel_id": 42}, "params.channel_id must be a string, got int"},
+		{"post thread not bool", post, map[string]interface{}{"template": "x", "thread": "yes"}, "params.thread must be a bool, got string"},
+		{"reaction valid", reaction, map[string]interface{}{"emoji": "+1", "post_id": "P1"}, ""},
+		{"reaction missing emoji", reaction, map[string]interface{}{}, "requires params.emoji"},
+		{"reaction post not text", reaction, map[string]interface{}{"emoji": "+1", "post_id": 1}, "params.post_id must be a string"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			executorType := PostExecutorType
+			if tt.validator == reaction {
+				executorType = ReactionExecutorType
+			}
+			err := tt.validator.ValidateAction(ruleengine.Action{Executor: executorType, Params: tt.params})
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("validate: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }

@@ -9,6 +9,16 @@ import (
 	"github.com/elvinyao/go-service-platform/pkg/ruleengine"
 )
 
+// ParseTemplate reports whether tmpl is a valid template for RenderTemplate,
+// without rendering it. Executors use it to validate actions at startup.
+func ParseTemplate(tmpl string) error {
+	_, err := template.New("executor").
+		Option("missingkey=error").
+		Funcs(templateFuncs(ruleengine.Message{})).
+		Parse(tmpl)
+	return err
+}
+
 // RenderTemplate renders tmpl with Go text/template against msg.
 //
 // The data exposes .ID, .Type, .Content, .UserID, .Timestamp, .Metadata and

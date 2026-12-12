@@ -12,6 +12,15 @@ type Executor interface {
 	Execute(ctx context.Context, msg ruleengine.Message, action ruleengine.Action) error
 }
 
+// ActionValidator is implemented by executors that can check an action's
+// parameters before any event arrives. The pipeline engine calls it for every
+// action of every enabled rule during Start, so a missing parameter, a
+// template that does not parse, or an unset environment variable fails
+// startup instead of the first matching event.
+type ActionValidator interface {
+	ValidateAction(action ruleengine.Action) error
+}
+
 type permanentError struct {
 	err error
 }

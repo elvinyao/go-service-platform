@@ -315,3 +315,79 @@ func TestMessageFieldAccessor(t *testing.T) {
 		t.Fatalf("missing field should not be present")
 	}
 }
+
+func TestFixedFieldsAreAbsentWhenEmpty(t *testing.T) {
+	empty := Message{ID: "evt-2", Type: "system"}
+	tests := []struct {
+		name string
+		cond Condition
+		want bool
+	}{
+		{"user_id not_exists", Condition{Field: "user_id", Op: OpNotExists}, true},
+		{"user_id exists", Condition{Field: "user_id", Op: OpExists}, false},
+		{"content not_exists", Condition{Field: "content", Op: OpNotExists}, true},
+		{"timestamp not_exists", Condition{Field: "timestamp", Op: OpNotExists}, true},
+		{"ne on empty user_id", Condition{Field: "user_id", Op: OpNe, Value: "bot"}, false},
+		{"id exists", Condition{Field: "id", Op: OpExists}, true},
+		{"type exists", Condition{Field: "type", Op: OpExists}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := MatchCondition(tt.cond, empty); got != tt.want {
+				t.Fatalf("MatchCondition = %v, want %v", got, tt.want)
+			}
+		})
+	}
+
+	full := imMessage()
+	full.Timestamp = time.Unix(1700000000, 0)
+	for _, field := range []string{"id", "type", "content", "user_id", "timestamp"} {
+		if !MatchCondition(Condition{Field: field, Op: OpExists}, full) {
+			t.Fatalf("%s should exist on a populated message", field)
+		}
+	}
+}
+
+type typedPayload struct {
+	Labels map[string]string
+}
+
+func TestPayloadPathsThroughTypedValues(t *testing.T) {
+	ptr := &map[string]interface{}{"name": "deploy"}
+	var nilMap *map[string]interface{}
+	msg := Message{Payload: map[string]interface{}{
+		"labels":   map[string]string{"env": "prod"},
+		"counts":   map[string]int{"open": 2},
+		"nested":   map[string]map[string]string{"team": {"lead": "alice"}},
+		"pointer":  ptr,
+		"nil_ptr":  nilMap,
+		"array":    [2]string{"a", "b"},
+		"int_keys": map[int]string{1: "one"},
+		"struct":   typedPayload{Labels: map[string]string{"k": "v"}},
+		"null":     nil,
+	}}
+	tests := []struct {
+		name string
+		cond Condition
+		want bool
+	}{
+		{"map[string]string", Condition{Field: "payload.labels.env", Op: OpEq, Value: "prod"}, true},
+		{"map[string]string missing key", Condition{Field: "payload.labels.region", Op: OpExists}, false},
+		{"map[string]int", Condition{Field: "payload.counts.open", Op: OpGt, Value: 1}, true},
+		{"nested typed maps", Condition{Field: "payload.nested.team.lead", Op: OpEq, Value: "alice"}, true},
+		{"pointer to map", Condition{Field: "payload.pointer.name", Op: OpEq, Value: "deploy"}, true},
+		{"nil pointer", Condition{Field: "payload.nil_ptr.name", Op: OpExists}, false},
+		{"array index", Condition{Field: "payload.array.1", Op: OpEq, Value: "b"}, true},
+		{"non-string keys", Condition{Field: "payload.int_keys.1", Op: OpExists}, false},
+		{"struct is not walked", Condition{Field: "payload.struct.Labels", Op: OpExists}, false},
+		{"through null", Condition{Field: "payload.null.x", Op: OpExists}, false},
+		{"string is a leaf", Condition{Field: "payload.labels.env.x", Op: OpExists}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := MatchCondition(tt.cond, msg); got != tt.want {
+				t.Fatalf("MatchCondition = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
