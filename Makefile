@@ -1,4 +1,4 @@
-.PHONY: test test-fake test-race coverage vet vet-fake verify build build-fake run fake-server dev clean mattermost-up mattermost-down mattermost-reset mattermost-bot
+.PHONY: test test-fake test-race coverage vet vet-fake verify build build-fake run fake-server dev clean mattermost-up mattermost-down mattermost-reset mattermost-bot compose-smoke
 
 test:
 	go test ./...
@@ -72,6 +72,11 @@ mattermost-down:
 mattermost-reset:
 	$(MATTERMOST_COMPOSE) down -v
 	rm -f deploy/mattermost/.env
+
+# Builds and runs docker-compose.yml, routes one event, and checks a clean
+# shutdown. Stops and removes the containers afterwards.
+compose-smoke:
+	bash scripts/compose-smoke.sh
 
 mattermost-bot:
 	@test -f deploy/mattermost/.env || { printf '%s\n' 'deploy/mattermost/.env is missing; run make mattermost-up first' >&2; exit 1; }

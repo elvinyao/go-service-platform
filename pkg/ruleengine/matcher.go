@@ -216,18 +216,22 @@ func (m Message) Field(field string) (interface{}, bool) {
 	return getMessageField(m, field)
 }
 
+// getMessageField resolves a condition field. A fixed field holding its zero
+// value (an empty string or a zero timestamp) counts as absent, because every
+// message has the fixed fields and "exists" should mean "was set". Payload and
+// metadata paths are present when the key is, even if its value is null.
 func getMessageField(msg Message, field string) (interface{}, bool) {
 	switch field {
 	case "id":
-		return msg.ID, true
+		return msg.ID, msg.ID != ""
 	case "type":
-		return msg.Type, true
+		return msg.Type, msg.Type != ""
 	case "content":
-		return msg.Content, true
+		return msg.Content, msg.Content != ""
 	case "user_id":
-		return msg.UserID, true
+		return msg.UserID, msg.UserID != ""
 	case "timestamp":
-		return msg.Timestamp, true
+		return msg.Timestamp, !msg.Timestamp.IsZero()
 	}
 
 	if keyPath, ok := strings.CutPrefix(field, "metadata."); ok {
@@ -240,7 +244,9 @@ func getMessageField(msg Message, field string) (interface{}, bool) {
 	return nil, false
 }
 
-// getPath walks nested maps by key and lists by zero-based index.
+// getPath walks nested maps with string keys (map[string]interface{},
+// map[string]string, and so on) by key, and slices or arrays by zero-based
+// index. Pointers and interfaces along the way are followed.
 func getPath(root map[string]interface{}, keyPath string) (interface{}, bool) {
 	if root == nil {
 		return nil, false
@@ -248,23 +254,40 @@ func getPath(root map[string]interface{}, keyPath string) (interface{}, bool) {
 
 	var cur interface{} = root
 	for _, part := range strings.Split(keyPath, ".") {
-		switch node := cur.(type) {
-		case map[string]interface{}:
+		if node, ok := cur.(map[string]interface{}); ok {
 			next, ok := node[part]
 			if !ok {
 				return nil, false
 			}
 			cur = next
-		default:
-			elements, ok := listElements(cur)
-			if !ok {
+			continue
+		}
+
+		reflected := reflect.ValueOf(cur)
+		for reflected.Kind() == reflect.Pointer || reflected.Kind() == reflect.Interface {
+			if reflected.IsNil() {
 				return nil, false
 			}
+			reflected = reflected.Elem()
+		}
+		switch reflected.Kind() {
+		case reflect.Map:
+			if reflected.Type().Key().Kind() != reflect.String {
+				return nil, false
+			}
+			next := reflected.MapIndex(reflect.ValueOf(part).Convert(reflected.Type().Key()))
+			if !next.IsValid() {
+				return nil, false
+			}
+			cur = next.Interface()
+		case reflect.Slice, reflect.Array:
 			index, err := strconv.Atoi(part)
-			if err != nil || index < 0 || index >= len(elements) {
+			if err != nil || index < 0 || index >= reflected.Len() {
 				return nil, false
 			}
-			cur = elements[index]
+			cur = reflected.Index(index).Interface()
+		default:
+			return nil, false
 		}
 	}
 

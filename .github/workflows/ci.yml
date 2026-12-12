@@ -43,3 +43,12 @@ jobs:
 
       - name: Coverage gate
         run: make coverage
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Containerized demo smoke test
+        run: make compose-smoke

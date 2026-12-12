@@ -92,6 +92,7 @@ actions:
       timeout_ms: 3000
       headers:
         X-Source: go-service-platform
+        Authorization: "Bearer ${WEBHOOK_TOKEN}"
       body_template: '{"id":{{json .ID}},"type":{{json .Type}},"text":{{json .Content}}}'
 ```
 
@@ -102,6 +103,7 @@ Behavior:
 - `timeout_ms` defaults to 3000 and accepts positive YAML numeric values.
 - `Content-Type` defaults to `application/json` unless supplied.
 - Caller-provided headers are preserved.
+- In header values, `${NAME}` is replaced by the environment variable `NAME`, so secrets stay out of rule files. Write `$${NAME}` for a literal `${NAME}`; a bare `$NAME` is left as is. An unset or empty variable fails startup, or fails the action as a permanent error when the rule arrives later from a dynamic provider. Only header values are expanded, not `url` or `body_template`: request errors print the URL, so a secret in it would reach the logs.
 - Context cancellation and timeout errors are returned.
 - Any response outside 200-299 is an action error; up to 1024 bytes of response body are included for diagnosis.
 
@@ -132,6 +134,21 @@ func (e *PublishExecutor) Execute(
     return e.client.Publish(ctx, topic, message)
 }
 ```
+
+### Validating Parameters at Startup
+
+An executor can also implement `executor.ActionValidator`:
+
+```go
+func (e *PublishExecutor) ValidateAction(action ruleengine.Action) error {
+    if topic, _ := action.Params["topic"].(string); topic == "" {
+        return errors.New("publish action requires params.topic")
+    }
+    return nil
+}
+```
+
+`pipeline.Engine.Start` calls it for every action of every enabled rule and fails startup on the first error, naming the rule and action. A typo in a parameter or a template then stops the process at deploy time instead of failing on the first matching event. Use `executor.ParseTemplate` to check a template without rendering it. The built-in `log`, `http`, `mattermost_post`, and `mattermost_reaction` executors implement it. Keep the checks in `Execute` as well: rules that a provider changes after startup are not validated again.
 
 Keep executors stateless when practical. If an executor owns shared state, make it concurrency-safe because different input callbacks may process messages concurrently.
 

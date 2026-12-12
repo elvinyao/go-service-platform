@@ -168,6 +168,22 @@ func TestEngineStartValidatesProviderState(t *testing.T) {
 		}
 	})
 
+	t.Run("action rejected by executor validation", func(t *testing.T) {
+		provider := ruleengine.NewStaticProvider("rules", ruleengine.RuleSet{Rules: []ruleengine.Rule{
+			{ID: "bad-template", Enabled: true, Actions: []ruleengine.Action{
+				{ID: "say", Executor: "log", Params: map[string]interface{}{"template": "{{.ID"}},
+			}},
+		}})
+		engine, err := New(testConfig("rules"), []ruleengine.RuleProvider{provider}, []executor.Executor{executor.NewLogExecutor()})
+		if err != nil {
+			t.Fatalf("new engine: %v", err)
+		}
+		err = engine.Start(context.Background())
+		if err == nil || !strings.Contains(err.Error(), "rule bad-template action say: log action template") {
+			t.Fatalf("start error = %v, want template validation error", err)
+		}
+	})
+
 	t.Run("invalid provider snapshot", func(t *testing.T) {
 		provider := ruleengine.NewStaticProvider("rules", ruleengine.RuleSet{Rules: []ruleengine.Rule{
 			{ID: "duplicate", Actions: []ruleengine.Action{{Executor: "log"}}},

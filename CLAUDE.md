@@ -28,7 +28,8 @@ make test-race
 # Enforce statement coverage gate across both modules (>= 90% per package with test files; override via COVERAGE_MIN=95)
 make coverage
 
-# CI (.github/workflows/ci.yml) runs gofmt -l, make verify, make test-race, and make coverage on pushes to main and on pull requests.
+# CI (.github/workflows/ci.yml) runs gofmt -l, make verify, make test-race, and make coverage on pushes to main and on pull requests,
+# plus a separate job that runs make compose-smoke (scripts/compose-smoke.sh: docker compose build/up, one routed event, clean SIGTERM shutdown).
 
 # Static analysis (go vet is the repository's standard check)
 make vet
@@ -108,7 +109,7 @@ Configuration is split across three files (selected via `RUNTIME_CONFIG`, `RULE_
 Validation is fail-fast and strict:
 - YAML loaders enforce `KnownFields(true)` and reject multi-document YAML, invalid URLs/durations, and duplicate IDs. Do not relax config validation to work around profile mismatches.
 - `WorkflowEngine` filters out disabled optional providers from `EngineConfig` at startup, and requires the `mattermost` adapter to be enabled whenever the `confluence` provider is active.
-- During `pipeline.Engine.Start`, providers start first, then `validateProviderExecutors` inspects every **enabled** rule across provider snapshots and fails startup if any action references an unregistered executor.
+- During `pipeline.Engine.Start`, providers start first, then `validateProviderExecutors` inspects every **enabled** rule across provider snapshots and fails startup if any action references an unregistered executor or is rejected by that executor's optional `executor.ActionValidator` (implemented by `log`, `http`, `mattermost_post`, `mattermost_reaction`). `http` header values expand `${ENV}` references; an unset variable fails startup.
 - Engine config and YAML rules are read at startup; changing YAML files requires restarting the process.
 
 ### Lifecycle Rollback & Health Semantics
