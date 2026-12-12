@@ -189,6 +189,12 @@ Built-in executors are `log` and `http`; applications can register their own `ex
 - `pkg/concurrency`: worker-pool and concurrency helpers
 - `pkg/mattermost`: Mattermost bot client, event listener, and post/reaction executors; `pkg/mattermost/mattermosttest` is a fake server for tests
 
+Add the SDK to a bot project with a tagged version:
+
+```bash
+go get github.com/elvinyao/go-service-platform@v0.1.0
+```
+
 Packages below `internal/` implement the reference application and demo adapters. External applications cannot and should not import them.
 
 ## Admin API
@@ -262,3 +268,7 @@ pkg/runtime/                Public runtime helpers
 - [Adapters](docs/adapters.md)
 - [Development Guidebook](docs/development.md)
 - [Framework Design](docs/superpowers/specs/2026-06-20-go-service-framework-design.md)
+
+## License
+
+[MIT](LICENSE)
