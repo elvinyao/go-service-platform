@@ -7,7 +7,6 @@ import (
 
 	"github.com/elvinyao/go-service-platform/internal/adapters/badgedb"
 	"github.com/elvinyao/go-service-platform/internal/adapters/confluence"
-	"github.com/elvinyao/go-service-platform/internal/adapters/mattermost"
 	"github.com/elvinyao/go-service-platform/internal/manager"
 	"github.com/elvinyao/go-service-platform/internal/service"
 	runtimeconfig "github.com/elvinyao/go-service-platform/pkg/config"
@@ -50,15 +49,12 @@ func NewWorkflowEngine(ctx context.Context, sm *manager.ServiceManager, configPa
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to apply runtime config to rule engine", errors.TypeInvalidInput)
 	}
-	if err := validateRuntimeAdapterDependencies(cfg, runtimeCfg); err != nil {
-		return nil, errors.Wrap(err, "invalid runtime adapter wiring", errors.TypeInvalidInput)
-	}
 
 	providers := map[string]ruleengine.RuleProvider{
 		"yaml": ruleengine.NewYAMLProvider("yaml", rulesPath, ruleengine.DefaultWorkflowName),
 	}
 	if runtimeCfg.Adapters.Confluence.Enabled && engineUsesProvider(cfg, "confluence") {
-		providers["confluence"] = confluence.NewProvider("confluence", ruleengine.DefaultWorkflowName, sm)
+		providers["confluence"] = confluence.NewProvider("confluence", ruleengine.DefaultWorkflowName, runtimeCfg.Adapters.Confluence.ActionExecutor, sm)
 	}
 	allExecutors := []coreexecutor.Executor{
 		coreexecutor.NewLogExecutor(),
@@ -66,9 +62,6 @@ func NewWorkflowEngine(ctx context.Context, sm *manager.ServiceManager, configPa
 	}
 	if runtimeCfg.Adapters.BadgeDB.Enabled {
 		allExecutors = append(allExecutors, badgedb.NewExecutor(sm))
-	}
-	if runtimeCfg.Adapters.Mattermost.Enabled {
-		allExecutors = append(allExecutors, mattermost.NewExecutor(sm))
 	}
 	if runtimeCfg.Inputs.Mattermost.Enabled {
 		botExecutors, err := mattermostBotExecutors(ctx, sm)
@@ -121,13 +114,6 @@ func mattermostBotExecutors(ctx context.Context, sm *manager.ServiceManager) ([]
 		mmbot.NewPostExecutor(client),
 		mmbot.NewReactionExecutor(client),
 	}, nil
-}
-
-func validateRuntimeAdapterDependencies(cfg ruleengine.EngineConfig, runtimeCfg runtimeconfig.RuntimeConfig) error {
-	if engineUsesProvider(cfg, "confluence") && runtimeCfg.Adapters.Confluence.Enabled && !runtimeCfg.Adapters.Mattermost.Enabled {
-		return fmt.Errorf("confluence provider requires the mattermost executor to be enabled")
-	}
-	return nil
 }
 
 func filterEngineConfigForRuntime(cfg ruleengine.EngineConfig, runtimeCfg runtimeconfig.RuntimeConfig) (ruleengine.EngineConfig, error) {

@@ -30,7 +30,7 @@ make fake-server
 make run
 ```
 
-The full demo profile enables Confluence, Mattermost, and BadgeDB:
+The full demo profile enables Confluence and BadgeDB:
 
 ```bash
 make dev
@@ -81,12 +81,7 @@ adapters:
     api_endpoint: "http://localhost:8090"
     settings_page_id: "settings-page-1"
     refresh_interval: "5m"
-  mattermost:
-    enabled: false
-    server_url: "http://localhost:8091"
-    websocket_url: "ws://localhost:8092"
-    api_token: "test-token-123"
-    channel: "test-channel-1"
+    action_executor: "log"
   badgedb:
     enabled: false
     path: "/tmp/go-service-platform-badges.db"
@@ -119,7 +114,7 @@ The final local endpoint is `server_url + path`, for example `ws://localhost:809
 
 The heartbeat catches connections that died without a close frame, such as after a network change or a proxy timeout. Without it the input would keep reporting a healthy connection while receiving nothing. A frame that is not a valid event (bad JSON, or a field of the wrong type) is logged, counted in the service's `malformed_messages` metric, and skipped; the connection stays open.
 
-On shutdown the runtime stops this input first, then lets the dispatcher finish the events already queued, and only then stops the output services such as Mattermost and BadgeDB, so accepted events can still deliver their actions.
+On shutdown the runtime stops this input first, then lets the dispatcher finish the events already queued, and only then stops the remaining services such as BadgeDB, so accepted events can still deliver their actions.
 
 ### Mattermost Input Fields
 
@@ -142,17 +137,16 @@ The bot token has no YAML field: set `MATTERMOST_BOT_TOKEN`. Startup fails when 
 | `adapters.confluence.api_endpoint` | Confluence-like HTTP base URL | Absolute `http` or `https` URL |
 | `adapters.confluence.settings_page_id` | Settings page identifier | Required |
 | `adapters.confluence.refresh_interval` | Refresh interval | Positive Go duration |
-| `adapters.mattermost.server_url` | Mattermost-like HTTP base URL | Absolute `http` or `https` URL |
-| `adapters.mattermost.websocket_url` | Optional Mattermost-like event WebSocket URL | Empty, or an absolute `ws` or `wss` URL |
-| `adapters.mattermost.api_token` | Bearer token used by the demo client | Optional at schema level |
-| `adapters.mattermost.channel` | Default target channel | Required |
+| `adapters.confluence.action_executor` | Executor of the action generated for each settings row (default `log`) | Non-empty; must be a registered executor once rows arrive |
 | `adapters.badgedb.path` | Demo database identity/path | Required |
 
 Runtime `enabled` values control registration. A disabled provider or executor is not available to the rule pipeline. If filtering disabled providers leaves a workflow with no provider, startup fails instead of silently changing the workflow policy.
 
 The local profiles bind the unauthenticated admin API to loopback. Set `ADMIN_ADDR=:18080` only when an all-interface listener is intentionally required. The container image sets `ADMIN_ADDR=:8080` explicitly because published container ports must be reachable outside the container network namespace.
 
-In the reference demo wiring, a workflow that uses the enabled `confluence` provider also requires the Mattermost adapter because every generated Confluence rule targets the `mattermost` executor. This dependency is validated before provider startup.
+Each Confluence settings row becomes a rule with one action for `adapters.confluence.action_executor`, carrying the row's `channel_id` and `template` as params. The default `log` writes the rendered template to the log. Set it to `mattermost_post`, together with `inputs.mattermost`, to post each match to the row's channel through the bot. An executor that is not registered fails startup if the first snapshot already has rows; rows that arrive later fail their action instead.
+
+Versions up to v0.1.0 had an `adapters.mattermost` demo adapter that posted through a fake Mattermost. It has been removed, and strict loading now rejects that section: delete it from older runtime files.
 
 ## Runtime Environment Overrides
 
@@ -169,13 +163,7 @@ In the reference demo wiring, a workflow that uses the enabled `confluence` prov
 | `MATTERMOST_BOT_TOKEN` | the bot token for `inputs.mattermost` (environment only) |
 | `CONFLUENCE_API_ENDPOINT` | `adapters.confluence.api_endpoint` |
 | `CONFLUENCE_SETTINGS_PAGE_ID` | `adapters.confluence.settings_page_id` |
-| `MATTERMOST_SERVER_URL` | `adapters.mattermost.server_url` |
-| `MATTERMOST_WS_URL` | `adapters.mattermost.websocket_url` |
-| `MATTERMOST_API_TOKEN` | `adapters.mattermost.api_token` |
-| `MATTERMOST_CHANNEL` | `adapters.mattermost.channel` |
 | `BADGEDB_PATH` | `adapters.badgedb.path` |
-
-The demo wiring also reads `CONFLUENCE_SPACE_KEY`, `MATTERMOST_USERNAME`, and `MATTERMOST_PASSWORD`. They are compatibility options for the reference services, not fields in the public runtime schema.
 
 Logging is configured independently with `LOG_LEVEL`, `LOG_FORMAT`, `LOG_TIME_FORMAT`, `LOG_CALLER_INFO`, and `LOG_OUTPUT`.
 

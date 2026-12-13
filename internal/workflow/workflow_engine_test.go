@@ -277,7 +277,6 @@ rules:
 
 	cfg := runtimeconfig.DefaultRuntimeConfig()
 	cfg.Adapters.Confluence.Enabled = false
-	cfg.Adapters.Mattermost.Enabled = false
 	cfg.Adapters.BadgeDB.Enabled = false
 
 	engine, err := NewWorkflowEngine(context.Background(), manager.NewServiceManager("test"), configPath, rulesPath, cfg)
@@ -297,9 +296,6 @@ rules:
 	}
 	if !slices.Contains(snapshot.Executors, "log") || !slices.Contains(snapshot.Executors, "http") {
 		t.Fatalf("core executors missing: %+v", snapshot.Executors)
-	}
-	if slices.Contains(snapshot.Executors, "mattermost") {
-		t.Fatalf("mattermost executor should be disabled: %+v", snapshot.Executors)
 	}
 	if slices.Contains(snapshot.Executors, "db") {
 		t.Fatalf("db executor should be disabled: %+v", snapshot.Executors)
@@ -326,7 +322,6 @@ func TestNewWorkflowEngineRegistersEnabledDemoCapabilities(t *testing.T) {
 
 	cfg := runtimeconfig.DefaultRuntimeConfig()
 	cfg.Adapters.Confluence.Enabled = true
-	cfg.Adapters.Mattermost.Enabled = true
 	cfg.Adapters.BadgeDB.Enabled = true
 
 	engine, err := NewWorkflowEngine(context.Background(), manager.NewServiceManager("test"), configPath, "", cfg)
@@ -337,7 +332,7 @@ func TestNewWorkflowEngineRegistersEnabledDemoCapabilities(t *testing.T) {
 	if _, ok := snapshot.Composer.Providers["confluence"]; !ok {
 		t.Fatalf("confluence provider missing: %+v", snapshot.Composer.Providers)
 	}
-	for _, executorType := range []string{"log", "http", "mattermost", "db"} {
+	for _, executorType := range []string{"log", "http", "db"} {
 		if !slices.Contains(snapshot.Executors, executorType) {
 			t.Fatalf("executor %q missing: %+v", executorType, snapshot.Executors)
 		}
@@ -449,24 +444,6 @@ func TestNewWorkflowEngineRejectsUnknownProviderAndDisabledExecutor(t *testing.T
 			t.Fatalf("workflow error = %v", err)
 		}
 	})
-
-	t.Run("confluence requires mattermost executor", func(t *testing.T) {
-		dir := t.TempDir()
-		configPath := filepath.Join(dir, "rule-engine.yaml")
-		writeFile(t, configPath, `workflows:
-  - name: WorkflowEngine
-    providers: [confluence]
-    mode: single
-`)
-		cfg := runtimeconfig.DefaultRuntimeConfig()
-		cfg.Adapters.Confluence.Enabled = true
-		cfg.Adapters.Mattermost.Enabled = false
-
-		_, err := NewWorkflowEngine(context.Background(), manager.NewServiceManager("test"), configPath, "", cfg)
-		if err == nil || !strings.Contains(err.Error(), "requires the mattermost executor") {
-			t.Fatalf("adapter dependency error = %v", err)
-		}
-	})
 }
 
 func TestWorkflowEngineWrapsPipelineErrors(t *testing.T) {
@@ -505,9 +482,6 @@ func TestRuntimeProviderFilteringHelpers(t *testing.T) {
 	invalid.ActionMerge.Order = "invalid"
 	if _, err := filterEngineConfigForRuntime(invalid, runtimeCfg); err == nil || !strings.Contains(err.Error(), "validate filtered") {
 		t.Fatalf("filtered validation error = %v", err)
-	}
-	if err := validateRuntimeAdapterDependencies(filtered, runtimeCfg); err != nil {
-		t.Fatalf("unexpected adapter dependency error: %v", err)
 	}
 }
 

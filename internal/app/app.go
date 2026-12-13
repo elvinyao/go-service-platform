@@ -4,7 +4,6 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -285,22 +284,6 @@ func registerServices(sm *manager.ServiceManager, cfg config.RuntimeConfig, vers
 			service.BadgeDBServiceName,
 			ruleengine.DefaultWorkflowName,
 			cfg.Adapters.BadgeDB.Path,
-			version,
-		))
-	}
-
-	if cfg.Adapters.Mattermost.Enabled {
-		_ = sm.RegisterService(service.NewMattermostService(
-			service.MattermostServiceName,
-			ruleengine.DefaultWorkflowName,
-			service.MattermostConfig{
-				ServerURL:    cfg.Adapters.Mattermost.ServerURL,
-				APIToken:     cfg.Adapters.Mattermost.APIToken,
-				Channel:      cfg.Adapters.Mattermost.Channel,
-				Username:     os.Getenv("MATTERMOST_USERNAME"),
-				Password:     os.Getenv("MATTERMOST_PASSWORD"),
-				WebsocketURL: cfg.Adapters.Mattermost.WebsocketURL,
-			},
 			version,
 		))
 	}

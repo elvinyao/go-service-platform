@@ -42,7 +42,7 @@ make build-fake
 
 ### Running Locally
 
-- **Full demo mode** (`yaml` + `confluence` providers; `log`, `http`, `mattermost`, and `db` executors against `fake-server`):
+- **Full demo mode** (`yaml` + `confluence` providers; `log`, `http`, and `db` executors against `fake-server`):
   ```bash
   make dev
   ```
@@ -54,7 +54,7 @@ make build-fake
   ```
 - **YAML-first mode** (no business-specific demo adapters; only `yaml` provider + `log`/`http` executors):
   ```bash
-  make fake-server   # Terminal 1: listens on :8090 (Confluence), :8091/:8092 (Mattermost), :8093 (WebSocket)
+  make fake-server   # Terminal 1: listens on :8090 (Confluence), :8093 (WebSocket)
   make run           # Terminal 2: admin API on 127.0.0.1:18080
   ```
 - **Containerized full demo**:
@@ -75,8 +75,8 @@ make build-fake
 ### SDK vs. Reference Runtime Boundary
 
 - **`pkg/` (Public Framework SDK)**: Domain-agnostic packages (`pkg/ruleengine`, `pkg/executor`, `pkg/pipeline`, `pkg/config`, `pkg/runtime`, `pkg/health`, `pkg/logger`, `pkg/errors`, `pkg/concurrency`, `pkg/context`), plus the public Mattermost bot integration `pkg/mattermost` (REST `Client`, WebSocket `Listener`, `mattermost_post`/`mattermost_reaction` executors) and its test fake `pkg/mattermost/mattermosttest`. Must never depend on `internal/` or demo integrations. Programs under `examples/` import only `pkg/` packages and exclude tests so `make coverage` skips them.
-- **`cmd/go-service-platform/` & `internal/` (Reference Application)**: Wires `pkg/` into a runnable service runtime (`internal/app`, `internal/workflow`, `internal/manager`, `internal/service`) alongside optional demo adapters (`internal/adapters/{confluence,mattermost,badgedb}`).
-- **`fake-server/`**: Standalone local server emulating Confluence (`:8090`), Mattermost HTTP/WS (`:8091`/`:8092`), and an HTTP-to-WebSocket event broadcaster (`:8093`) for local runs and integration tests.
+- **`cmd/go-service-platform/` & `internal/` (Reference Application)**: Wires `pkg/` into a runnable service runtime (`internal/app`, `internal/workflow`, `internal/manager`, `internal/service`) alongside optional demo adapters (`internal/adapters/{confluence,badgedb}`).
+- **`fake-server/`**: Standalone local server emulating Confluence (`:8090`) and an HTTP-to-WebSocket event broadcaster (`:8093`) for local runs and integration tests. It has no fake Mattermost: tests use `pkg/mattermost/mattermosttest`, and local runs use real Mattermost from `deploy/mattermost`.
 
 ### Event Processing & Rule Composition
 
@@ -102,13 +102,13 @@ Key engine invariants:
 ### Configuration & Startup Preflight
 
 Configuration is split across three files (selected via `RUNTIME_CONFIG`, `RULE_ENGINE_CONFIG`, and `WORKFLOW_RULES`):
-- `config/runtime.yaml` (or `config/profiles/demo/runtime.yaml`, or `config/profiles/mattermost/runtime.yaml`): admin server timeouts/address, WebSocket and Mattermost inputs, and adapter enablement. The Mattermost bot token is read only from `MATTERMOST_BOT_TOKEN` (`MATTERMOST_BOT_URL` overrides `inputs.mattermost.server_url`); the `MATTERMOST_SERVER_URL`/`MATTERMOST_API_TOKEN` variables belong to the unrelated demo adapter. (`config/config.yaml` is an unused migration stub.)
+- `config/runtime.yaml` (or `config/profiles/demo/runtime.yaml`, or `config/profiles/mattermost/runtime.yaml`): admin server timeouts/address, WebSocket and Mattermost inputs, and adapter enablement. The Mattermost bot token is read only from `MATTERMOST_BOT_TOKEN` (`MATTERMOST_BOT_URL` overrides `inputs.mattermost.server_url`). There is no `adapters.mattermost` section any more; strict loading rejects it. (`config/config.yaml` is an unused migration stub.)
 - `config/rule-engine.yaml` (or `config/profiles/demo/rule-engine.yaml`): workflow policies, provider lists, composition `mode`, and `action_merge`.
 - `config/workflow-rules.yaml` (or `config/profiles/demo/workflow-rules.yaml`, which adds a `BADGE` rule for the `db` executor): local rule definitions (comparison operators plus `any`/`all`/`not` groups over fixed fields and `payload.<path>`/`metadata.<path>`, validated by `validateCondition` in `pkg/ruleengine/validation.go`; Go `text/template` rendering via `executor.RenderTemplate` in `log` and `http` executors, with `missingkey=error` and the `json`, `field`, and `default` helpers; template errors are permanent).
 
 Validation is fail-fast and strict:
 - YAML loaders enforce `KnownFields(true)` and reject multi-document YAML, invalid URLs/durations, and duplicate IDs. Do not relax config validation to work around profile mismatches.
-- `WorkflowEngine` filters out disabled optional providers from `EngineConfig` at startup, and requires the `mattermost` adapter to be enabled whenever the `confluence` provider is active.
+- `WorkflowEngine` filters out disabled optional providers from `EngineConfig` at startup. Each Confluence settings row becomes a rule whose single action uses `adapters.confluence.action_executor` (default `log`; `mattermost_post` with `inputs.mattermost`) with the row's `channel_id` and `template` params.
 - During `pipeline.Engine.Start`, providers start first, then `validateProviderExecutors` inspects every **enabled** rule across provider snapshots and fails startup if any action references an unregistered executor or is rejected by that executor's optional `executor.ActionValidator` (implemented by `log`, `http`, `mattermost_post`, `mattermost_reaction`). `http` header values expand `${ENV}` references; an unset variable fails startup.
 - Engine config and YAML rules are read at startup; changing YAML files requires restarting the process.
 

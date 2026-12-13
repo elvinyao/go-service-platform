@@ -2,7 +2,7 @@
 
 `pkg/mattermost` connects the rule engine to Mattermost as a bot account. Posts and reactions in the bot's channels become rule engine messages; rules answer with the `mattermost_post` and `mattermost_reaction` executors.
 
-This is the real integration. The older `adapters.mattermost` demo adapter, used by `make dev` against `fake-server`, only posts to one channel and is unrelated.
+Confluence-managed rules can post through the same bot: set `adapters.confluence.action_executor: mattermost_post` (see [Configuration](configuration.md#demo-adapter-fields)).
 
 ## Five-Minute Local Setup
 

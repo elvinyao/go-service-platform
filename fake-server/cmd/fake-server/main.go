@@ -21,8 +21,8 @@ type fakeAPIManager interface {
 	PrintEndpoints()
 }
 
-var newFakeAPIManagerWithPorts = func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager {
-	return fakeapi.NewFakeAPIManagerWithPorts(confluencePort, mmHTTPPort, mmWSPort, wsPort)
+var newFakeAPIManagerWithPorts = func(confluencePort, wsPort int) fakeAPIManager {
+	return fakeapi.NewFakeAPIManagerWithPorts(confluencePort, wsPort)
 }
 
 var fakeServerHealthCheck = checkFakeServerHealth
@@ -33,8 +33,6 @@ func run(args []string, sigChan <-chan os.Signal, flagOutput io.Writer) error {
 		flags.SetOutput(flagOutput)
 	}
 	confluencePort := flags.Int("confluence-port", fakeapi.DefaultConfluencePort, "Confluence API port")
-	mmHTTPPort := flags.Int("mm-http-port", fakeapi.DefaultMattermostHTTPPort, "Mattermost HTTP API port")
-	mmWSPort := flags.Int("mm-ws-port", fakeapi.DefaultMattermostWSPort, "Mattermost WebSocket port")
 	wsPort := flags.Int("ws-port", fakeapi.DefaultWebSocketPort, "WebSocket server port")
 	healthcheck := flags.Bool("healthcheck", false, "Check whether the fake WebSocket server is ready")
 	if err := flags.Parse(args); err != nil {
@@ -47,7 +45,7 @@ func run(args []string, sigChan <-chan os.Signal, flagOutput io.Writer) error {
 	log.Println("Fake API Server Runner for Development")
 	log.Println("====================================")
 
-	manager := newFakeAPIManagerWithPorts(*confluencePort, *mmHTTPPort, *mmWSPort, *wsPort)
+	manager := newFakeAPIManagerWithPorts(*confluencePort, *wsPort)
 
 	if err := manager.Start(); err != nil {
 		return fmt.Errorf("failed to start fake API servers: %w", err)
@@ -56,10 +54,8 @@ func run(args []string, sigChan <-chan os.Signal, flagOutput io.Writer) error {
 	manager.PrintEndpoints()
 
 	log.Println("Tips:")
-	log.Println("  - Set MATTERMOST_SERVER_URL=http://localhost:8091")
-	log.Println("  - Set MATTERMOST_WS_URL=ws://localhost:8092")
 	log.Println("  - Set CONFLUENCE_API_ENDPOINT=http://localhost:8090")
-	log.Println("  - Use test-token-123 as MATTERMOST_API_TOKEN")
+	log.Println("  - Send events with POST http://localhost:8093/api/send")
 	log.Println("Press Ctrl+C to stop...")
 
 	<-sigChan

@@ -19,8 +19,6 @@ type testFakeAPIManager struct {
 	stopped        bool
 	printed        bool
 	confluencePort int
-	mmHTTPPort     int
-	mmWSPort       int
 	wsPort         int
 }
 
@@ -40,10 +38,8 @@ func (m *testFakeAPIManager) PrintEndpoints() {
 
 func TestRunStartsPrintsAndStopsAfterSignal(t *testing.T) {
 	manager := &testFakeAPIManager{}
-	restore := replaceManagerFactory(func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager {
+	restore := replaceManagerFactory(func(confluencePort, wsPort int) fakeAPIManager {
 		manager.confluencePort = confluencePort
-		manager.mmHTTPPort = mmHTTPPort
-		manager.mmWSPort = mmWSPort
 		manager.wsPort = wsPort
 		return manager
 	})
@@ -54,8 +50,6 @@ func TestRunStartsPrintsAndStopsAfterSignal(t *testing.T) {
 
 	err := run([]string{
 		"-confluence-port", "19090",
-		"-mm-http-port", "19091",
-		"-mm-ws-port", "19092",
 		"-ws-port", "19093",
 	}, signals, &bytes.Buffer{})
 	if err != nil {
@@ -64,14 +58,14 @@ func TestRunStartsPrintsAndStopsAfterSignal(t *testing.T) {
 	if !manager.started || !manager.printed || !manager.stopped {
 		t.Fatalf("manager state = started:%v printed:%v stopped:%v", manager.started, manager.printed, manager.stopped)
 	}
-	if manager.confluencePort != 19090 || manager.mmHTTPPort != 19091 || manager.mmWSPort != 19092 || manager.wsPort != 19093 {
-		t.Fatalf("ports = %d/%d/%d/%d", manager.confluencePort, manager.mmHTTPPort, manager.mmWSPort, manager.wsPort)
+	if manager.confluencePort != 19090 || manager.wsPort != 19093 {
+		t.Fatalf("ports = %d/%d", manager.confluencePort, manager.wsPort)
 	}
 }
 
 func TestRunReturnsStartAndFlagErrors(t *testing.T) {
 	startErr := fmt.Errorf("boom")
-	restore := replaceManagerFactory(func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager {
+	restore := replaceManagerFactory(func(confluencePort, wsPort int) fakeAPIManager {
 		return &testFakeAPIManager{startErr: startErr}
 	})
 	defer restore()
@@ -89,7 +83,7 @@ func TestRunReturnsStartAndFlagErrors(t *testing.T) {
 
 func TestRunReturnsStopError(t *testing.T) {
 	stopErr := fmt.Errorf("stop failed")
-	restore := replaceManagerFactory(func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager {
+	restore := replaceManagerFactory(func(confluencePort, wsPort int) fakeAPIManager {
 		return &testFakeAPIManager{stopErr: stopErr}
 	})
 	defer restore()
@@ -103,7 +97,7 @@ func TestRunReturnsStopError(t *testing.T) {
 
 func TestRunHealthcheckDoesNotStartManager(t *testing.T) {
 	managerCreated := false
-	restoreFactory := replaceManagerFactory(func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager {
+	restoreFactory := replaceManagerFactory(func(confluencePort, wsPort int) fakeAPIManager {
 		managerCreated = true
 		return &testFakeAPIManager{}
 	})
@@ -162,7 +156,7 @@ func TestCheckFakeServerHealthValidatesHTTPStatus(t *testing.T) {
 
 func TestMainHandlesInterrupt(t *testing.T) {
 	manager := &testFakeAPIManager{}
-	restoreFactory := replaceManagerFactory(func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager {
+	restoreFactory := replaceManagerFactory(func(confluencePort, wsPort int) fakeAPIManager {
 		return manager
 	})
 	defer restoreFactory()
@@ -196,7 +190,7 @@ func TestMainHandlesInterrupt(t *testing.T) {
 	}
 }
 
-func replaceManagerFactory(factory func(confluencePort, mmHTTPPort, mmWSPort, wsPort int) fakeAPIManager) func() {
+func replaceManagerFactory(factory func(confluencePort, wsPort int) fakeAPIManager) func() {
 	previous := newFakeAPIManagerWithPorts
 	newFakeAPIManagerWithPorts = factory
 	return func() {

@@ -12,11 +12,16 @@ import (
 
 	"github.com/elvinyao/go-service-platform/internal/service"
 	"github.com/elvinyao/go-service-platform/pkg/config"
+	"github.com/elvinyao/go-service-platform/pkg/mattermost"
+	"github.com/elvinyao/go-service-platform/pkg/mattermost/mattermosttest"
 	"github.com/elvinyao/go-service-platform/pkg/ruleengine"
 
 	"github.com/gorilla/websocket"
 )
 
+// TestAppProcessesWebSocketMessageThroughRulesAndExecutors routes a WebSocket
+// event through a Confluence-managed rule whose action posts through the
+// Mattermost bot (adapters.confluence.action_executor: mattermost_post).
 func TestAppProcessesWebSocketMessageThroughRulesAndExecutors(t *testing.T) {
 	wsServer, connections := newTestWebSocketServer(t)
 	defer wsServer.Close()
@@ -24,17 +29,17 @@ func TestAppProcessesWebSocketMessageThroughRulesAndExecutors(t *testing.T) {
 	confluenceServer := newTestConfluenceServer(t)
 	defer confluenceServer.Close()
 
-	posts := make(chan string, 1)
-	mattermostServer := newTestMattermostServer(t, posts)
-	defer mattermostServer.Close()
+	mm := mattermosttest.NewServer(t)
 
 	t.Setenv("WEBSOCKET_SERVER_URL", httpToWS(wsServer.URL))
 	t.Setenv("CONFLUENCE_API_ENDPOINT", confluenceServer.URL)
-	t.Setenv("MATTERMOST_SERVER_URL", mattermostServer.URL)
-	t.Setenv("MATTERMOST_WS_URL", "ws://127.0.0.1:1")
 
 	cfg := demoRuntimeConfig()
 	cfg.Admin.Address = "127.0.0.1:0"
+	cfg.Adapters.Confluence.ActionExecutor = mattermost.PostExecutorType
+	cfg.Inputs.Mattermost.Enabled = true
+	cfg.Inputs.Mattermost.ServerURL = mm.URL
+	cfg.Inputs.Mattermost.Token = mm.Token
 
 	application := New("test-go-service-platform", cfg, "testdata/rule-engine.yaml", "testdata/workflow-rules.yaml")
 	ctx, cancel := context.WithCancel(context.Background())
@@ -61,13 +66,9 @@ func TestAppProcessesWebSocketMessageThroughRulesAndExecutors(t *testing.T) {
 		t.Fatalf("write websocket message: %v", err)
 	}
 
-	select {
-	case post := <-posts:
-		if !strings.Contains(post, "Event AAA received: hello integration") {
-			t.Fatalf("mattermost post = %q", post)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatalf("timed out waiting for mattermost post")
+	post := mm.WaitForPosts(t, 1, 5*time.Second)[0]
+	if post.ChannelID != "test-channel-1" || post.Message != "Event AAA received: hello integration" {
+		t.Fatalf("mattermost post = %+v, want the Confluence row's channel and template", post)
 	}
 
 	ruleEngineURL := "http://" + application.adminServer.Addr() + "/rule-engine"
@@ -88,14 +89,8 @@ func TestAppAdminEndpointsReturnContracts(t *testing.T) {
 	confluenceServer := newTestConfluenceServer(t)
 	defer confluenceServer.Close()
 
-	posts := make(chan string, 1)
-	mattermostServer := newTestMattermostServer(t, posts)
-	defer mattermostServer.Close()
-
 	t.Setenv("WEBSOCKET_SERVER_URL", httpToWS(wsServer.URL))
 	t.Setenv("CONFLUENCE_API_ENDPOINT", confluenceServer.URL)
-	t.Setenv("MATTERMOST_SERVER_URL", mattermostServer.URL)
-	t.Setenv("MATTERMOST_WS_URL", "ws://127.0.0.1:1")
 
 	cfg := demoRuntimeConfig()
 	cfg.Admin.Address = "127.0.0.1:0"
@@ -138,9 +133,6 @@ func TestAppAdminEndpointsReturnContracts(t *testing.T) {
 	if !containsHealthCheck(healthResponse.CheckResults, "service."+service.WebSocketInputServiceName) {
 		t.Fatalf("health response missing %s: %+v", service.WebSocketInputServiceName, healthResponse.CheckResults)
 	}
-	if !containsHealthCheck(healthResponse.CheckResults, "service."+service.MattermostServiceName+".mattermost-connection") {
-		t.Fatalf("health response missing Mattermost connection check: %+v", healthResponse.CheckResults)
-	}
 
 	var servicesResponse []struct {
 		Name    string `json:"name"`
@@ -174,8 +166,8 @@ func TestAppAdminEndpointsReturnContracts(t *testing.T) {
 	if ruleEngineResponse.Name != "WorkflowEngine" {
 		t.Fatalf("rule engine name = %q, want WorkflowEngine", ruleEngineResponse.Name)
 	}
-	if !containsString(ruleEngineResponse.Executors, "log") || !containsString(ruleEngineResponse.Executors, "mattermost") {
-		t.Fatalf("executors = %+v, want log and mattermost", ruleEngineResponse.Executors)
+	if !containsString(ruleEngineResponse.Executors, "log") || !containsString(ruleEngineResponse.Executors, "db") {
+		t.Fatalf("executors = %+v, want log and db", ruleEngineResponse.Executors)
 	}
 	if _, ok := ruleEngineResponse.Composer.Providers["yaml"]; !ok {
 		t.Fatalf("providers missing yaml: %+v", ruleEngineResponse.Composer.Providers)
@@ -194,8 +186,6 @@ func TestAppStartFailsWhenAdminAddressIsInUse(t *testing.T) {
 
 	t.Setenv("WEBSOCKET_SERVER_URL", "ws://127.0.0.1:1")
 	t.Setenv("CONFLUENCE_API_ENDPOINT", "http://127.0.0.1:1")
-	t.Setenv("MATTERMOST_SERVER_URL", "http://127.0.0.1:1")
-	t.Setenv("MATTERMOST_WS_URL", "ws://127.0.0.1:1")
 
 	cfg := config.DefaultRuntimeConfig()
 	cfg.ApplyEnv()
@@ -262,40 +252,6 @@ func newTestConfluenceServer(t *testing.T) *httptest.Server {
 					"value": string(settingsJSON),
 				},
 			},
-		})
-	}))
-}
-
-func newTestMattermostServer(t *testing.T, posts chan<- string) *httptest.Server {
-	t.Helper()
-
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v4/posts" || r.Method != http.MethodPost {
-			http.NotFound(w, r)
-			return
-		}
-
-		var body struct {
-			ChannelID string `json:"channel_id"`
-			Message   string `json:"message"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			t.Errorf("decode mattermost post: %v", err)
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-
-		select {
-		case posts <- body.Message:
-		default:
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]interface{}{
-			"id":         "post-id",
-			"channel_id": body.ChannelID,
-			"message":    body.Message,
 		})
 	}))
 }
@@ -369,7 +325,6 @@ func containsHealthCheck(results []struct {
 func demoRuntimeConfig() config.RuntimeConfig {
 	cfg := config.DefaultRuntimeConfig()
 	cfg.Adapters.Confluence.Enabled = true
-	cfg.Adapters.Mattermost.Enabled = true
 	cfg.Adapters.BadgeDB.Enabled = true
 	cfg.ApplyEnv()
 	return cfg

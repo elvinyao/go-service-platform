@@ -177,9 +177,4 @@ For operations that must be atomic, place the transaction inside one executor or
 
 ## Demo Executors
 
-The reference runtime optionally registers:
-
-- `mattermost` from `internal/adapters/mattermost` (posts to one configured channel; for real bots use `mattermost_post`)
-- `db` from `internal/adapters/badgedb`
-
-They demonstrate extension points and are intentionally excluded from the public core packages. Enable them with `config/profiles/demo/runtime.yaml` or `make dev`.
+The reference runtime optionally registers `db` from `internal/adapters/badgedb`. It demonstrates an extension point and is intentionally excluded from the public core packages. Enable them with `config/profiles/demo/runtime.yaml` or `make dev`.

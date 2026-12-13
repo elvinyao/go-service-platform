@@ -76,7 +76,6 @@ type WebSocketInputConfig struct {
 // AdaptersConfig contains optional reference adapter configuration.
 type AdaptersConfig struct {
 	Confluence ConfluenceAdapterConfig `yaml:"confluence" json:"confluence"`
-	Mattermost MattermostAdapterConfig `yaml:"mattermost" json:"mattermost"`
 	BadgeDB    BadgeDBAdapterConfig    `yaml:"badgedb" json:"badgedb"`
 }
 
@@ -87,15 +86,11 @@ type ConfluenceAdapterConfig struct {
 	SettingsPageID  string        `yaml:"settings_page_id" json:"settings_page_id"`
 	RefreshInterval time.Duration `yaml:"-" json:"refresh_interval"`
 	RefreshRaw      string        `yaml:"refresh_interval" json:"-"`
-}
-
-// MattermostAdapterConfig controls the optional Mattermost-like executor service.
-type MattermostAdapterConfig struct {
-	Enabled      bool   `yaml:"enabled" json:"enabled"`
-	ServerURL    string `yaml:"server_url" json:"server_url"`
-	WebsocketURL string `yaml:"websocket_url" json:"websocket_url"`
-	APIToken     string `yaml:"api_token" json:"api_token"`
-	Channel      string `yaml:"channel" json:"channel"`
+	// ActionExecutor is the executor of the action generated for each
+	// settings row; it receives the row's channel_id and template params.
+	// "log" (the default) works everywhere; "mattermost_post" posts through
+	// the Mattermost bot input.
+	ActionExecutor string `yaml:"action_executor" json:"action_executor"`
 }
 
 // BadgeDBAdapterConfig controls the optional in-memory BadgeDB demo service.
@@ -173,13 +168,7 @@ func DefaultRuntimeConfig() RuntimeConfig {
 				SettingsPageID:  "settings-page-1",
 				RefreshRaw:      "5m",
 				RefreshInterval: 5 * time.Minute,
-			},
-			Mattermost: MattermostAdapterConfig{
-				Enabled:      false,
-				ServerURL:    "http://localhost:8091",
-				WebsocketURL: "ws://localhost:8092",
-				APIToken:     "test-token-123",
-				Channel:      "test-channel-1",
+				ActionExecutor:  "log",
 			},
 			BadgeDB: BadgeDBAdapterConfig{
 				Enabled: false,
@@ -223,18 +212,6 @@ func (c *RuntimeConfig) ApplyEnv() {
 	}
 	if v := os.Getenv("CONFLUENCE_SETTINGS_PAGE_ID"); v != "" {
 		c.Adapters.Confluence.SettingsPageID = v
-	}
-	if v := os.Getenv("MATTERMOST_SERVER_URL"); v != "" {
-		c.Adapters.Mattermost.ServerURL = v
-	}
-	if v := os.Getenv("MATTERMOST_WS_URL"); v != "" {
-		c.Adapters.Mattermost.WebsocketURL = v
-	}
-	if v := os.Getenv("MATTERMOST_API_TOKEN"); v != "" {
-		c.Adapters.Mattermost.APIToken = v
-	}
-	if v := os.Getenv("MATTERMOST_CHANNEL"); v != "" {
-		c.Adapters.Mattermost.Channel = v
 	}
 	if v := os.Getenv("BADGEDB_PATH"); v != "" {
 		c.Adapters.BadgeDB.Path = v
@@ -341,19 +318,8 @@ func (c RuntimeConfig) Validate() error {
 		if c.Adapters.Confluence.RefreshInterval <= 0 {
 			return fmt.Errorf("adapters.confluence.refresh_interval must be greater than zero")
 		}
-	}
-
-	if c.Adapters.Mattermost.Enabled {
-		if err := validateServiceURL("adapters.mattermost.server_url", c.Adapters.Mattermost.ServerURL, "http", "https"); err != nil {
-			return err
-		}
-		if c.Adapters.Mattermost.WebsocketURL != "" {
-			if err := validateServiceURL("adapters.mattermost.websocket_url", c.Adapters.Mattermost.WebsocketURL, "ws", "wss"); err != nil {
-				return err
-			}
-		}
-		if c.Adapters.Mattermost.Channel == "" {
-			return fmt.Errorf("adapters.mattermost.channel is required when enabled")
+		if c.Adapters.Confluence.ActionExecutor == "" {
+			return fmt.Errorf("adapters.confluence.action_executor must not be empty")
 		}
 	}
 

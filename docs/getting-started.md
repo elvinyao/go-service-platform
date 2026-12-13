@@ -224,7 +224,7 @@ curl -s -X POST http://127.0.0.1:8093/api/send \
   -d '{"id":"runtime-1","type":"AAA","content":"hello runtime","user_id":"local-user"}'
 ```
 
-Use `make dev` instead when you want the optional Confluence-, Mattermost-, and BadgeDB-like demo integrations.
+Use `make dev` instead when you want the optional Confluence- and BadgeDB-like demo integrations.
 
 ## Core Concepts
 

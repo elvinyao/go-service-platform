@@ -8,7 +8,6 @@ import (
 const (
 	WebSocketInputServiceName     = "WebSocketInputService"
 	BadgeDBServiceName            = "BadgeDBService"
-	MattermostServiceName         = "MattermostService"
 	ConfluenceSettingsServiceName = "ConfluenceSettingsService"
 )
 

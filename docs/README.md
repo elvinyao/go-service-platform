@@ -71,7 +71,7 @@ The `../examples/` directory is executable documentation:
 - `http-event-gateway`: custom HTTP input with selectable YAML rules
 - `custom-executor`: application-owned executor
 - `websocket-to-log`: WebSocket input with built-in executors
-- `websocket-to-mattermost`: WebSocket input with a Mattermost-like HTTP action
+- `websocket-to-mattermost`: WebSocket input with an HTTP action that posts to a local Mattermost, token from the environment
 - `rules/`: incident, release, support, and webhook-chain scenarios
 
 Run all commands from the repository root unless a document explicitly says otherwise.

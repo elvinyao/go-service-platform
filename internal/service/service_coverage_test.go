@@ -4,18 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/elvinyao/go-service-platform/internal/model"
 	"github.com/elvinyao/go-service-platform/pkg/health"
 	"github.com/elvinyao/go-service-platform/pkg/ruleengine"
-
-	"github.com/gorilla/websocket"
 )
 
 func TestBadgeDBServiceOperationsAndHealthChecks(t *testing.T) {
@@ -204,91 +200,6 @@ func TestConfluenceSettingsServiceErrorBranches(t *testing.T) {
 	check := (&settingsRefreshChecker{service: neverRefreshed}).Check(ctx)
 	if check.Status != health.StatusDegraded {
 		t.Fatalf("never-refreshed status = %s, want DEGRADED", check.Status)
-	}
-}
-
-func TestMattermostServiceOperationsAndHealth(t *testing.T) {
-	var posts []string
-	client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Path != "/api/v4/posts" {
-			return &http.Response{StatusCode: http.StatusNotFound, Body: io.NopCloser(strings.NewReader("not found")), Header: make(http.Header)}, nil
-		}
-		var post mattermostPost
-		if err := json.NewDecoder(r.Body).Decode(&post); err != nil {
-			return nil, err
-		}
-		posts = append(posts, post.Message)
-		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(`{"id":"post-id"}`)), Header: make(http.Header)}, nil
-	})}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	svc := NewMattermostService("MattermostService", "Global", MattermostConfig{
-		ServerURL: "http://mattermost.test",
-		APIToken:  "token",
-		Channel:   "default-channel",
-	}, "test", client)
-
-	if err := svc.SendMessage(ctx, "before start"); err == nil {
-		t.Fatalf("expected send before start error")
-	}
-	if err := svc.Start(ctx); err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	if err := svc.Start(ctx); err != nil {
-		t.Fatalf("second start: %v", err)
-	}
-	if err := svc.SendMessage(ctx, "hello default"); err != nil {
-		t.Fatalf("send default: %v", err)
-	}
-	if err := svc.SendMessageToChannel(ctx, "", "missing channel"); err == nil {
-		t.Fatalf("expected missing channel error")
-	}
-	if svc.GetChannelID() != "default-channel" {
-		t.Fatalf("channel ID = %q", svc.GetChannelID())
-	}
-	checkers := svc.RegisterHealthChecks()
-	if len(checkers) == 0 {
-		t.Fatalf("expected mattermost health checkers")
-	}
-	cancel()
-	if err := svc.Restart(context.Background()); err != nil {
-		t.Fatalf("restart: %v", err)
-	}
-	if err := svc.Stop(context.Background()); err != nil {
-		t.Fatalf("stop: %v", err)
-	}
-	if err := svc.Stop(context.Background()); err != nil {
-		t.Fatalf("second stop: %v", err)
-	}
-	if len(posts) != 1 || !strings.Contains(posts[0], "hello default") {
-		t.Fatalf("posts = %+v, want hello default", posts)
-	}
-}
-
-func TestMattermostServiceLoginProcessMessagesAndHealthUpBranches(t *testing.T) {
-	ctx := context.Background()
-	svc := NewMattermostService("MattermostService", "Global", MattermostConfig{
-		ServerURL: "http://mattermost.test",
-		Username:  "user",
-		Password:  "bad",
-		Channel:   "default-channel",
-	}, "test", testHTTPClient(http.StatusUnauthorized, "login failed"))
-	if err := svc.Start(ctx); err != nil {
-		t.Fatalf("start with failed username login should continue: %v", err)
-	}
-
-	svc.mu.Lock()
-	svc.wsClient = &websocket.Conn{}
-	svc.mu.Unlock()
-	result := (&mattermostConnectionChecker{service: svc}).Check(ctx)
-	if result.Status != health.StatusUp {
-		t.Fatalf("mattermost health did not report UP: %+v", result)
-	}
-	svc.mu.Lock()
-	svc.wsClient = nil
-	svc.mu.Unlock()
-	if err := svc.Stop(ctx); err != nil {
-		t.Fatalf("stop: %v", err)
 	}
 }
 

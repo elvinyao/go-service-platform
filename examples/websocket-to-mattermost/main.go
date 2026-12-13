@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/elvinyao/go-service-platform/pkg/executor"
@@ -17,6 +18,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// The http executor expands ${MATTERMOST_BOT_TOKEN} from the environment
+	// when it sends the request, so the token never appears in the rule.
+	// Engine startup fails if the variable is not set.
+	channelID := os.Getenv("MATTERMOST_TEST_CHANNEL_ID")
+	if channelID == "" {
+		log.Fatal("MATTERMOST_TEST_CHANNEL_ID is not set; run make mattermost-up and source deploy/mattermost/.env")
+	}
 	provider := ruleengine.NewStaticProvider("notifications", ruleengine.RuleSet{Rules: []ruleengine.Rule{
 		{
 			ID:       "notify-aaa",
@@ -31,11 +39,11 @@ func main() {
 					Executor: "http",
 					Params: map[string]interface{}{
 						"method": "POST",
-						"url":    getenv("MATTERMOST_POST_URL", "http://localhost:8091/api/v4/posts"),
+						"url":    getenv("MATTERMOST_BOT_URL", "http://localhost:8065") + "/api/v4/posts",
 						"headers": map[string]interface{}{
-							"Authorization": "Bearer " + getenv("MATTERMOST_API_TOKEN", "test-token-123"),
+							"Authorization": "Bearer ${MATTERMOST_BOT_TOKEN}",
 						},
-						"body_template": `{"channel_id":"` + getenv("MATTERMOST_CHANNEL", "test-channel-1") + `","message":"Received {{.Type}}: {{.Content}}"}`,
+						"body_template": `{"channel_id":` + strconv.Quote(channelID) + `,"message":{{json (printf "Received %s: %s" .Type .Content)}}}`,
 					},
 				},
 			},

@@ -18,7 +18,7 @@ The SDK provides:
 
 Mattermost is supported as a real bot platform: `pkg/mattermost` turns a bot's posts and reactions into events and answers with posts, thread replies, and reactions. `make mattermost-up` starts a local Mattermost with a ready bot; see [Mattermost Bots](docs/mattermost.md).
 
-Confluence, BadgeDB, and the `adapters.mattermost` channel poster are optional demo adapters. They are not required by the framework SDK or the default YAML-first profile.
+Confluence and BadgeDB are optional demo adapters. They are not required by the framework SDK or the default YAML-first profile.
 
 ## Requirements
 
@@ -55,7 +55,7 @@ The repository intentionally has two local modes:
 | Mode | Command | Providers | Executors | Purpose |
 | --- | --- | --- | --- | --- |
 | YAML-first | `make fake-server`, then `make run` | YAML | `log`, `http` | Learn and build without business-specific adapters |
-| Full demo | `make dev` | YAML, Confluence | `log`, `http`, Mattermost, BadgeDB | Exercise all reference integrations |
+| Full demo | `make dev` | YAML, Confluence | `log`, `http`, BadgeDB | Exercise all reference integrations |
 | Mattermost bot | `make mattermost-up`, then `make mattermost-bot` | YAML | `log`, `http`, `mattermost_post`, `mattermost_reaction` | Run a bot against a local Mattermost |
 
 `make run` loads `config/runtime.yaml`, `config/rule-engine.yaml`, and `config/workflow-rules.yaml`. `make dev` selects `config/profiles/demo/runtime.yaml`, `config/profiles/demo/rule-engine.yaml`, and `config/profiles/demo/workflow-rules.yaml`; the demo rules add a `BADGE` event rule that exercises the BadgeDB `db` executor.
@@ -224,7 +224,7 @@ go run ./examples/websocket-to-log
 go run ./examples/websocket-to-mattermost
 ```
 
-The IM bot, HTTP gateway, and custom executor need no external services. The WebSocket examples require `make fake-server` in another terminal. See [Runnable Examples](examples/README.md) for complete inputs, environment variables, and five reusable rule sets.
+The IM bot, HTTP gateway, and custom executor need no external services. The WebSocket examples require `make fake-server` in another terminal, and `websocket-to-mattermost` also needs the local Mattermost from `make mattermost-up`. See [Runnable Examples](examples/README.md) for complete inputs, environment variables, and five reusable rule sets.
 
 ## Development
 
@@ -245,7 +245,7 @@ cmd/go-service-platform/       Reference runtime entry point
 config/                     Base and demo-profile configuration
 docs/                       Architecture and developer documentation
 examples/                   Programs using public framework packages
-fake-server/                Local Confluence-, Mattermost-, and WebSocket-like APIs
+fake-server/                Local Confluence-like API and WebSocket event source
 internal/adapters/          Optional demo provider and executors
 internal/app/               Reference runtime wiring and admin API
 internal/service/           Lifecycle-managed reference services

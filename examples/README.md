@@ -9,7 +9,7 @@ Run commands from the repository root. Every Go program in this directory import
 | `http-event-gateway` | YAML rules behind a local HTTP input | None |
 | `custom-executor` | Application-owned action implementation | None |
 | `websocket-to-log` | YAML pipeline with WebSocket input | `fake-server` |
-| `websocket-to-mattermost` | WebSocket input and HTTP action | `fake-server` |
+| `websocket-to-mattermost` | WebSocket input and an HTTP action that posts to Mattermost with a token from the environment | `fake-server`, local Mattermost |
 
 ## Basic Rule Pipeline
 
@@ -161,24 +161,25 @@ curl -s -X POST http://localhost:8093/api/send \
   -d '{"id":"example-2","type":"AAA","content":"hello from WebSocket","user_id":"local-user"}'
 ```
 
-## WebSocket to Mattermost-Like HTTP
+## WebSocket to Mattermost over HTTP
 
-This example uses only public framework packages. It translates matching WebSocket messages into HTTP executor calls accepted by the fake Mattermost API.
+This example uses only public framework packages. It turns matching WebSocket events into posts through the plain `http` executor and the Mattermost REST API. The bot token stays out of the rule: the `Authorization` header is `Bearer ${MATTERMOST_BOT_TOKEN}`, which the executor fills in from the environment. For a full bot with replies, threads, and reactions, use `pkg/mattermost` instead (see `docs/mattermost.md`).
 
 ```bash
-make fake-server
+make fake-server          # terminal 1: the WebSocket event source on :8093
+make mattermost-up        # once: local Mattermost and deploy/mattermost/.env
+set -a; . deploy/mattermost/.env; set +a
 go run ./examples/websocket-to-mattermost
 ```
 
-Send the same `AAA` event and inspect the example output plus the fake-server log.
+Send the same `AAA` event; the message appears in the `bot-test` channel at http://localhost:8065/dev/channels/bot-test.
 
 Environment variables:
 
-- `WEBSOCKET_URL`
-- `WORKFLOW_RULES`
-- `MATTERMOST_POST_URL`
-- `MATTERMOST_API_TOKEN`
-- `MATTERMOST_CHANNEL`
+- `WEBSOCKET_URL` (default `ws://localhost:8093/ws`)
+- `MATTERMOST_BOT_URL` (default `http://localhost:8065`)
+- `MATTERMOST_BOT_TOKEN` (required)
+- `MATTERMOST_TEST_CHANNEL_ID` (required)
 
 ## Learning Guides
 

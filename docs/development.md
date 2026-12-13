@@ -18,7 +18,7 @@ event input
 -> action executor
 ```
 
-The reference application is intentionally small but complete. It receives messages from a WebSocket input, matches rules from configured providers, and executes actions such as logging, HTTP calls, demo database writes, or demo Mattermost notifications.
+The reference application is intentionally small but complete. It receives messages from a WebSocket input, matches rules from configured providers, and executes actions such as logging, HTTP calls, demo database writes, or Mattermost posts through a real bot.
 
 The framework-oriented packages live under `pkg/`. The runnable reference application and demo integrations live under `cmd/`, `internal/`, and `fake-server/`.
 
@@ -136,7 +136,7 @@ You can run fake APIs and the full demo profile together:
 make dev
 ```
 
-This enables the YAML and Confluence providers plus the Mattermost and BadgeDB executors. For debugging, use two terminals and the explicit profile environment variables so you can restart the runtime without restarting fake dependencies:
+This enables the YAML and Confluence providers plus the BadgeDB executor. For debugging, use two terminals and the explicit profile environment variables so you can restart the runtime without restarting fake dependencies:
 
 ```bash
 RUNTIME_CONFIG=config/profiles/demo/runtime.yaml \
@@ -416,7 +416,7 @@ These scenarios show what the platform is especially good at: local-first event 
 5. Inspect `/rule-engine`, logs, and health endpoints.
 6. Step through the rule engine and executor path.
 
-The examples below are intentionally written as learning scenarios. They use the fake WebSocket input, YAML rules, built-in log and HTTP executors, and optional Mattermost and BadgeDB demo executors.
+The examples below are intentionally written as learning scenarios. They use the fake WebSocket input, YAML rules, built-in log and HTTP executors, and the optional BadgeDB demo executor.
 
 The simplest way to run every scenario is `make dev`, which selects the full demo profile. The base `make run` profile is YAML-first and supports scenarios that use only `log` and `http`. Always restart the runtime after changing rule YAML. Use `mode: or` while learning with YAML and Confluence so one provider without a match does not suppress the other provider's actions.
 
@@ -485,12 +485,14 @@ Add a rule to `config/workflow-rules.yaml`:
           level: error
           template: "Critical prod alert service={{index .Metadata \"service\"}} content={{.Content}}"
       - id: notify_alert_channel
-        executor: mattermost
+        executor: log
         priority: 200
         params:
-          channel_id: test-channel-1
-          template: "CRITICAL {{index .Metadata \"service\"}}: {{.Content}}"
+          level: warn
+          template: "NOTIFY alerts: CRITICAL {{index .Metadata \"service\"}}: {{.Content}}"
 ```
+
+The second action stands in for a chat notification so the scenario runs against `fake-server` alone. To post it for real, run the Mattermost profile (`make mattermost-up`, see [Mattermost Bots](mattermost.md)) and use `executor: mattermost_post` with `channel_id` set to a channel the bot belongs to.
 
 #### Local Exercise
 
@@ -518,8 +520,7 @@ curl -s http://localhost:18080/services
 Expected result:
 
 - The rule matches only critical prod alerts.
-- The log executor writes an error-level message.
-- The Mattermost demo executor posts to the fake Mattermost API.
+- The log executor writes an error-level message and a warn-level `NOTIFY` line.
 
 #### Debug Path
 
@@ -528,7 +529,7 @@ Set breakpoints in this order:
 1. `internal/service/websocket_service.go:ProcessIncomingMessage`
 2. `internal/workflow/workflow_engine.go:ProcessMessage`
 3. `pkg/ruleengine/matcher.go:MatchRules`
-4. `internal/adapters/mattermost/executor.go:Execute`
+4. `pkg/executor/log_executor.go:Execute`
 
 #### Extension Ideas
 
@@ -541,7 +542,7 @@ Set breakpoints in this order:
 
 - The message does not include `metadata.severity`.
 - The rule uses `metadata.service.name` but the event sends `metadata.service`.
-- The Mattermost service is not running or the fake server is not started.
+- The fake server is not started.
 - `mode: pipeline` requires all configured providers to match; use `or` while learning if you combine YAML and Confluence provider rules.
 
 ### Scenario 2: Release Gatekeeper
@@ -727,16 +728,16 @@ Required fields:
           level: info
           template: "Enterprise auth ticket region={{index .Metadata \"region\"}} content={{.Content}}"
       - id: notify_support
-        executor: mattermost
+        executor: log
         priority: 200
         params:
-          channel_id: test-channel-1
+          level: warn
           template: "Support ticket {{.ID}} tier={{index .Metadata \"tier\"}} product={{index .Metadata \"product\"}}: {{.Content}}"
 ```
 
 #### Local Exercise
 
-This rule uses the demo `mattermost` executor. Start with `make dev` if the full demo profile is not already running.
+Start with `make dev` if the full demo profile is not already running. As in Scenario 1, the `notify_support` action logs; switch it to `mattermost_post` to post through a real bot.
 
 Send a ticket that should match:
 
@@ -765,7 +766,7 @@ Set breakpoints in:
 
 1. `pkg/ruleengine/matcher.go:getMessageField`
 2. `pkg/ruleengine/matcher.go:MatchCondition`
-3. `internal/adapters/mattermost/executor.go:Execute`
+3. `pkg/executor/log_executor.go:Execute`
 
 #### Extension Ideas
 
@@ -1199,13 +1200,13 @@ Read:
 
 ### Use Case: Debug Mattermost Actions
 
-Start `make dev`, send a rule that uses the `mattermost` executor, and inspect fake Mattermost posts in the combined logs.
+Start a local Mattermost with `make mattermost-up`, run the bot with `make mattermost-bot`, and post in the `bot-test` channel. The bot's metrics are on `/services` under `MattermostInputService`. In Go tests, `pkg/mattermost/mattermosttest` records every post and reaction.
 
 Read:
 
-- `internal/adapters/mattermost/executor.go`
-- `internal/service/mattermost_service.go`
-- `fake-server/internal/fakeapi/fake_mattermost.go`
+- `pkg/mattermost/executor.go`
+- `pkg/mattermost/listener.go`
+- `internal/service/mattermost_input_service.go`
 
 ### Use Case: Debug HTTP Executor Failures
 
@@ -1301,13 +1302,12 @@ Check:
 
 Check:
 
-- `MATTERMOST_SERVER_URL`
-- `MATTERMOST_WS_URL`
-- `MATTERMOST_API_TOKEN`
-- `adapters.mattermost.channel`
-- fake-server logs
+- `MATTERMOST_BOT_URL` and `MATTERMOST_BOT_TOKEN` (from `deploy/mattermost/.env` locally)
+- that `inputs.mattermost.enabled` is true; the `mattermost_post` and `mattermost_reaction` executors exist only then
+- that the bot is a member of the target channel
+- the `MattermostInputService` entry on `/services`
 
-Also confirm that `RUNTIME_CONFIG` selects `config/profiles/demo/runtime.yaml`; the base profile intentionally does not register the Mattermost executor.
+See [Mattermost Bots](mattermost.md) for the full setup.
 
 ### Tests fail because a port is busy
 

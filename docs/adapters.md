@@ -47,6 +47,7 @@ adapters:
     api_endpoint: "http://localhost:8090"
     settings_page_id: "settings-page-1"
     refresh_interval: "5m"
+    action_executor: "log"
 ```
 
 The runtime registers this provider only when both conditions are true:
@@ -54,40 +55,9 @@ The runtime registers this provider only when both conditions are true:
 - `adapters.confluence.enabled` is `true`
 - a workflow policy includes provider `confluence`
 
-The reference Confluence provider emits `mattermost` actions, so this profile also requires `adapters.mattermost.enabled: true`. Startup rejects the incomplete combination even when the initial remote rule snapshot is empty.
-
-Each enabled setting becomes a rule. Event type becomes a `type eq` condition and an optional pattern becomes a `content regex` condition. The settings service refreshes on the configured interval; the provider reads its latest in-memory snapshot.
+Each enabled setting becomes a rule. Event type becomes a `type eq` condition and an optional pattern becomes a `content regex` condition. The rule's single action uses the executor named by `action_executor` and carries the row's `channel_id` and `template` as params: `log` (the default) logs the rendered template, and `mattermost_post`, together with `inputs.mattermost`, posts it to that channel through the bot. The settings service refreshes on the configured interval; the provider reads its latest in-memory snapshot.
 
 This adapter is useful for studying remote policy sources. A production provider should define authentication, cache age, stale-data behavior, change versioning, and atomic snapshot publication explicitly.
-
-## Mattermost-Like Executor
-
-The demo executor sends selected actions through the lifecycle-managed Mattermost service:
-
-```yaml
-adapters:
-  mattermost:
-    enabled: true
-    server_url: "http://localhost:8091"
-    websocket_url: "ws://localhost:8092"
-    api_token: "test-token-123"
-    channel: "test-channel-1"
-```
-
-Rule action:
-
-```yaml
-actions:
-  - id: notify
-    executor: mattermost
-    params:
-      channel_id: test-channel-1
-      template: "Received {{.Type}}: {{.Content}}"
-```
-
-The executor is available only when `adapters.mattermost.enabled` is true. A rule that references `mattermost` while it is disabled causes startup to fail during executor preflight.
-
-For a generic integration, prefer the built-in `http` executor. Create a dedicated executor when the target needs richer domain behavior.
 
 ## BadgeDB Demo Executor
 
@@ -120,11 +90,9 @@ The service exposes entry counts through `/services`. Replace it with a durable,
 | Port | Purpose |
 | --- | --- |
 | `8090` | Confluence-like settings API |
-| `8091` | Mattermost-like HTTP API |
-| `8092` | Mattermost-like WebSocket API |
 | `8093` | Generic WebSocket input and `/api/send` |
 
-These APIs are deterministic test fixtures, not production-compatible emulators.
+These APIs are deterministic test fixtures, not production-compatible emulators. There is no fake Mattermost here: use the real local Mattermost from `make mattermost-up` (see [Mattermost Bots](mattermost.md)), or `pkg/mattermost/mattermosttest` in Go tests.
 
 ## Adding an Input Adapter
 
