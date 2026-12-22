@@ -62,6 +62,7 @@ Helpers:
 | `json VALUE` | Renders VALUE as JSON. Strings are quoted and escaped, so user text cannot break the body or add fields: `{"text": {{json .Content}}}`. Chat markup such as `<@user>` is not HTML-escaped. |
 | `field "PATH"` | Returns the value at a condition path such as `"payload.thread.id"`, or `""` when it is absent. Use it for optional values. |
 | `default FALLBACK VALUE` | Returns FALLBACK when VALUE is nil or `""`: `{{field "payload.channel.name" \| default "unknown"}}`. |
+| `` capture `PATTERN` VALUE `` | Returns the first group of the regular expression PATTERN in VALUE (the whole match when it has no group), or `""` when it does not match. `` {{capture `!deploy\s+(\S+)` .Content}} `` reads a command's argument. Quote the pattern with backquotes; between double quotes every backslash must be written twice. An invalid pattern fails startup. |
 
 Always use `json` when a template builds JSON from event values. Writing `"{{.Content}}"` produces an invalid body as soon as a message contains a quote or a line break, and lets the sender inject fields.
 
@@ -177,9 +178,4 @@ For operations that must be atomic, place the transaction inside one executor or
 
 ## Demo Executors
 
-The reference runtime optionally registers:
-
-- `mattermost` from `internal/adapters/mattermost` (posts to one configured channel; for real bots use `mattermost_post`)
-- `db` from `internal/adapters/badgedb`
-
-They demonstrate extension points and are intentionally excluded from the public core packages. Enable them with `config/profiles/demo/runtime.yaml` or `make dev`.
+The reference runtime optionally registers `db` from `internal/adapters/badgedb`. It demonstrates an extension point and is intentionally excluded from the public core packages. Enable them with `config/profiles/demo/runtime.yaml` or `make dev`.

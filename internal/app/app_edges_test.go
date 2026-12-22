@@ -198,14 +198,8 @@ func TestAppStartCleansUpWhenWorkflowConfigIsInvalid(t *testing.T) {
 	confluenceServer := newTestConfluenceServer(t)
 	defer confluenceServer.Close()
 
-	posts := make(chan string, 1)
-	mattermostServer := newTestMattermostServer(t, posts)
-	defer mattermostServer.Close()
-
 	t.Setenv("WEBSOCKET_SERVER_URL", httpToWS(wsServer.URL))
 	t.Setenv("CONFLUENCE_API_ENDPOINT", confluenceServer.URL)
-	t.Setenv("MATTERMOST_SERVER_URL", mattermostServer.URL)
-	t.Setenv("MATTERMOST_WS_URL", "ws://127.0.0.1:1")
 
 	dir := t.TempDir()
 	badConfigPath := filepath.Join(dir, "bad-rule-engine.yaml")
@@ -250,7 +244,6 @@ workflows:
 	cfg.Admin.Address = "127.0.0.1:0"
 	cfg.Inputs.WebSocket.Enabled = false
 	cfg.Adapters.Confluence.Enabled = false
-	cfg.Adapters.Mattermost.Enabled = false
 	cfg.Adapters.BadgeDB.Enabled = false
 
 	application := New("test-go-service-platform", cfg, ruleConfigPath, rulesPath)

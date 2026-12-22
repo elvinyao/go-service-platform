@@ -20,7 +20,6 @@ func TestRepositoryProfilesLoadWithExpectedCapabilities(t *testing.T) {
 		enginePath        string
 		providers         []string
 		confluenceEnabled bool
-		mattermostEnabled bool
 		badgeDBEnabled    bool
 		websocketInput    bool
 		mattermostInput   bool
@@ -38,7 +37,6 @@ func TestRepositoryProfilesLoadWithExpectedCapabilities(t *testing.T) {
 			enginePath:        "config/profiles/demo/rule-engine.yaml",
 			providers:         []string{"yaml", "confluence"},
 			confluenceEnabled: true,
-			mattermostEnabled: true,
 			badgeDBEnabled:    true,
 			websocketInput:    true,
 		},
@@ -63,7 +61,6 @@ func TestRepositoryProfilesLoadWithExpectedCapabilities(t *testing.T) {
 				t.Fatalf("admin address = %q, want 127.0.0.1:18080", runtimeCfg.Admin.Address)
 			}
 			if runtimeCfg.Adapters.Confluence.Enabled != tt.confluenceEnabled ||
-				runtimeCfg.Adapters.Mattermost.Enabled != tt.mattermostEnabled ||
 				runtimeCfg.Adapters.BadgeDB.Enabled != tt.badgeDBEnabled {
 				t.Fatalf("adapter flags = %+v", runtimeCfg.Adapters)
 			}

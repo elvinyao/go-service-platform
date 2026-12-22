@@ -70,6 +70,10 @@ func TestFatalOnErrorCallsFatal(t *testing.T) {
 func TestMainReportsRunErrorThroughFatal(t *testing.T) {
 	t.Setenv("RUNTIME_CONFIG", filepath.Join(t.TempDir(), "missing.yaml"))
 
+	oldArgs := commandArgs
+	commandArgs = nil // the test binary's own flags are not for us
+	defer func() { commandArgs = oldArgs }()
+
 	oldFatal := fatal
 	var fatalErr error
 	fatal = func(err error) {

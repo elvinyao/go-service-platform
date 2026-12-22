@@ -41,7 +41,7 @@ func TestProviderSnapshotMapsSettingsToRules(t *testing.T) {
 	})
 	defer cleanup()
 
-	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, sm)
+	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, "mattermost_post", sm)
 	snapshot := provider.Snapshot(ctx)
 
 	if snapshot.LastError != "" {
@@ -60,8 +60,8 @@ func TestProviderSnapshotMapsSettingsToRules(t *testing.T) {
 	if len(rule.Conditions) != 2 {
 		t.Fatalf("conditions len = %d, want 2", len(rule.Conditions))
 	}
-	if rule.Actions[0].Executor != "mattermost" {
-		t.Fatalf("executor = %q, want mattermost", rule.Actions[0].Executor)
+	if rule.Actions[0].Executor != "mattermost_post" {
+		t.Fatalf("executor = %q, want the configured mattermost_post", rule.Actions[0].Executor)
 	}
 	if rule.Actions[0].Params["channel_id"] != "alerts" {
 		t.Fatalf("channel = %v, want alerts", rule.Actions[0].Params["channel_id"])
@@ -83,7 +83,7 @@ func TestProviderNameAndStartUseCurrentSnapshot(t *testing.T) {
 	})
 	defer cleanup()
 
-	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, sm)
+	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, "log", sm)
 	if provider.State() != SyncStateSeeded {
 		t.Fatalf("initial state = %s, want %s", provider.State(), SyncStateSeeded)
 	}
@@ -133,7 +133,7 @@ func TestProviderSnapshotInvalidRegexUsesLastGood(t *testing.T) {
 	})
 	defer cleanup()
 
-	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, sm)
+	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, "log", sm)
 	snapshot := provider.Snapshot(ctx)
 
 	if len(snapshot.Rules) != 0 || !strings.Contains(snapshot.LastError, "regex is invalid") {
@@ -154,7 +154,7 @@ func TestProviderSnapshotUsesLastGoodWhenSettingsServiceStops(t *testing.T) {
 	})
 	defer cleanup()
 
-	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, sm)
+	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, "log", sm)
 	first := provider.Snapshot(ctx)
 	if len(first.Rules) != 1 {
 		t.Fatalf("first rules len = %d, want 1", len(first.Rules))
@@ -181,7 +181,7 @@ func TestProviderSnapshotUsesLastGoodWhenSettingsServiceStops(t *testing.T) {
 }
 
 func TestProviderSnapshotReturnsLastErrorWhenServiceMissing(t *testing.T) {
-	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, manager.NewServiceManager("test"))
+	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, "log", manager.NewServiceManager("test"))
 	snapshot := provider.Snapshot(context.Background())
 
 	if snapshot.LastError == "" {
@@ -193,7 +193,7 @@ func TestProviderSnapshotReturnsLastErrorWhenServiceMissing(t *testing.T) {
 }
 
 func TestProviderLastGoodSnapshotIsDeeplyIsolated(t *testing.T) {
-	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, manager.NewServiceManager("test"))
+	provider := NewProvider("confluence", ruleengine.DefaultWorkflowName, "log", manager.NewServiceManager("test"))
 	provider.lastGood = ruleengine.RuleSet{Rules: []ruleengine.Rule{{
 		ID: "r1",
 		Actions: []ruleengine.Action{{

@@ -27,6 +27,7 @@ const (
 type Provider struct {
 	name           string
 	workflow       string
+	actionExecutor string
 	serviceManager *manager.ServiceManager
 
 	mu        sync.RWMutex
@@ -35,10 +36,14 @@ type Provider struct {
 	lastError string
 }
 
-func NewProvider(name, workflow string, serviceManager *manager.ServiceManager) *Provider {
+// NewProvider returns a provider that turns each Confluence settings row into
+// a rule with one action for actionExecutor, carrying the row's channel_id and
+// template as params. "log" and "mattermost_post" both accept those params.
+func NewProvider(name, workflow, actionExecutor string, serviceManager *manager.ServiceManager) *Provider {
 	return &Provider{
 		name:           name,
 		workflow:       workflow,
+		actionExecutor: actionExecutor,
 		serviceManager: serviceManager,
 		state:          SyncStateSeeded,
 		lastGood: ruleengine.RuleSet{
@@ -103,7 +108,7 @@ func (p *Provider) Snapshot(ctx context.Context) ruleengine.RuleSet {
 		actions := []ruleengine.Action{
 			{
 				ID:       fmt.Sprintf("cf_action_%d", idx),
-				Executor: "mattermost",
+				Executor: p.actionExecutor,
 				Priority: 100,
 				Params: map[string]interface{}{
 					"channel_id": rule.ChannelID,

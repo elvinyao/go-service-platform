@@ -22,7 +22,5 @@ inputs:
 adapters:
   confluence:
     enabled: false
-  mattermost:
-    enabled: false
   badgedb:
     enabled: false

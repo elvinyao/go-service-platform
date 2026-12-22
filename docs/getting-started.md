@@ -146,6 +146,7 @@ Useful experiments:
 - add a `content` condition with `op: contains`
 - misspell a field such as `conditions` and observe strict startup validation
 - reference an unknown executor and observe pipeline preflight validation
+- run `make check EVENT=examples/events/aaa.json` to see which rules match an event without starting the runtime
 
 ## Step 4: Try the Runnable Rule Sets
 
@@ -224,7 +225,7 @@ curl -s -X POST http://127.0.0.1:8093/api/send \
   -d '{"id":"runtime-1","type":"AAA","content":"hello runtime","user_id":"local-user"}'
 ```
 
-Use `make dev` instead when you want the optional Confluence-, Mattermost-, and BadgeDB-like demo integrations.
+Use `make dev` instead when you want the optional Confluence- and BadgeDB-like demo integrations.
 
 ## Core Concepts
 
@@ -276,8 +277,7 @@ For full Delve and VS Code setup, use `docs/development.md`.
 The framework deliberately does not provide these policies automatically:
 
 - durable queues or event persistence
-- action retries or backoff
-- idempotency storage
+- idempotency storage that survives a restart
 - distributed workflow state
 - authentication for the example HTTP gateway
 - hot reload for YAML files

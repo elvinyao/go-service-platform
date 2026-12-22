@@ -1,4 +1,4 @@
-.PHONY: test test-fake test-race coverage vet vet-fake verify build build-fake run fake-server dev clean mattermost-up mattermost-down mattermost-reset mattermost-bot compose-smoke
+.PHONY: test test-fake test-race coverage vet vet-fake verify build build-fake run fake-server dev clean mattermost-up mattermost-down mattermost-reset mattermost-bot mattermost-check check compose-smoke
 
 test:
 	go test ./...
@@ -32,6 +32,19 @@ build-fake:
 
 run:
 	go run ./cmd/go-service-platform
+
+# Validates the configuration and rules without connecting to anything.
+# EVENT=file.json also shows which rules match that event and what would run.
+check:
+	@go run ./cmd/go-service-platform check $(if $(EVENT),-event $(EVENT))
+
+# The same for the Mattermost bot profile; needs no server or token.
+mattermost-check:
+	@RUNTIME_CONFIG=config/profiles/mattermost/runtime.yaml \
+	RULE_ENGINE_CONFIG=config/profiles/mattermost/rule-engine.yaml \
+	WORKFLOW_RULES=config/profiles/mattermost/workflow-rules.yaml \
+	MATTERMOST_BOT_TOKEN=unused-by-check \
+	go run ./cmd/go-service-platform check $(if $(EVENT),-event $(EVENT))
 
 fake-server:
 	cd fake-server && go run ./cmd/fake-server

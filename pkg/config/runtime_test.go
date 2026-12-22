@@ -25,12 +25,7 @@ adapters:
     api_endpoint: "http://localhost:8090"
     settings_page_id: "settings-page-1"
     refresh_interval: "30s"
-  mattermost:
-    enabled: true
-    server_url: "http://localhost:8091"
-    websocket_url: "ws://localhost:8092"
-    api_token: "test-token-123"
-    channel: "test-channel-1"
+    action_executor: "mattermost_post"
   badgedb:
     enabled: true
     path: "/tmp/go-service-platform-badges.db"
@@ -52,6 +47,25 @@ adapters:
 	}
 	if cfg.Admin.ReadTimeout != 10*time.Second {
 		t.Fatalf("admin read timeout = %v, want default 10s", cfg.Admin.ReadTimeout)
+	}
+	if cfg.Adapters.Confluence.ActionExecutor != "mattermost_post" {
+		t.Fatalf("confluence action executor = %q, want mattermost_post", cfg.Adapters.Confluence.ActionExecutor)
+	}
+}
+
+func TestRuntimeConfigDefaultsConfluenceActionsToLog(t *testing.T) {
+	if executor := DefaultRuntimeConfig().Adapters.Confluence.ActionExecutor; executor != "log" {
+		t.Fatalf("default confluence action executor = %q, want log", executor)
+	}
+}
+
+func TestLoadRuntimeConfigRejectsRemovedMattermostAdapter(t *testing.T) {
+	_, err := LoadRuntimeConfig(writeRuntimeConfig(t, `adapters:
+  mattermost:
+    enabled: true
+`))
+	if err == nil || !strings.Contains(err.Error(), "mattermost") {
+		t.Fatalf("error = %v, want unknown adapters.mattermost field", err)
 	}
 }
 
@@ -77,10 +91,6 @@ func TestLoadRuntimeConfigAppliesEnvironmentOverrides(t *testing.T) {
 	t.Setenv("WEBSOCKET_PATH", "/events")
 	t.Setenv("CONFLUENCE_API_ENDPOINT", "http://confluence.local")
 	t.Setenv("CONFLUENCE_SETTINGS_PAGE_ID", "settings-page-env")
-	t.Setenv("MATTERMOST_SERVER_URL", "http://mattermost.local")
-	t.Setenv("MATTERMOST_WS_URL", "ws://mattermost.local/ws")
-	t.Setenv("MATTERMOST_API_TOKEN", "env-token")
-	t.Setenv("MATTERMOST_CHANNEL", "env-channel")
 	t.Setenv("BADGEDB_PATH", "/tmp/env-badges.db")
 
 	cfg, err := LoadRuntimeConfig(writeRuntimeConfig(t, `admin:
@@ -93,11 +103,6 @@ adapters:
   confluence:
     api_endpoint: "http://localhost:8090"
     settings_page_id: "settings-page-yaml"
-  mattermost:
-    server_url: "http://localhost:8091"
-    websocket_url: "ws://localhost:8092"
-    api_token: "yaml-token"
-    channel: "yaml-channel"
   badgedb:
     path: "/tmp/yaml-badges.db"
 `))
@@ -120,18 +125,6 @@ adapters:
 	if cfg.Adapters.Confluence.SettingsPageID != "settings-page-env" {
 		t.Fatalf("confluence settings page = %q, want settings-page-env", cfg.Adapters.Confluence.SettingsPageID)
 	}
-	if cfg.Adapters.Mattermost.ServerURL != "http://mattermost.local" {
-		t.Fatalf("mattermost server URL = %q", cfg.Adapters.Mattermost.ServerURL)
-	}
-	if cfg.Adapters.Mattermost.WebsocketURL != "ws://mattermost.local/ws" {
-		t.Fatalf("mattermost websocket URL = %q", cfg.Adapters.Mattermost.WebsocketURL)
-	}
-	if cfg.Adapters.Mattermost.APIToken != "env-token" {
-		t.Fatalf("mattermost token = %q, want env-token", cfg.Adapters.Mattermost.APIToken)
-	}
-	if cfg.Adapters.Mattermost.Channel != "env-channel" {
-		t.Fatalf("mattermost channel = %q, want env-channel", cfg.Adapters.Mattermost.Channel)
-	}
 	if cfg.Adapters.BadgeDB.Path != "/tmp/env-badges.db" {
 		t.Fatalf("badgedb path = %q, want /tmp/env-badges.db", cfg.Adapters.BadgeDB.Path)
 	}
@@ -146,8 +139,6 @@ inputs:
 adapters:
   confluence:
     enabled: false
-  mattermost:
-    enabled: false
   badgedb:
     enabled: false
 `))
@@ -158,7 +149,7 @@ adapters:
 	if cfg.Inputs.WebSocket.Enabled {
 		t.Fatalf("websocket enabled = true, want false")
 	}
-	if cfg.Adapters.Confluence.Enabled || cfg.Adapters.Mattermost.Enabled || cfg.Adapters.BadgeDB.Enabled {
+	if cfg.Adapters.Confluence.Enabled || cfg.Adapters.BadgeDB.Enabled {
 		t.Fatalf("adapters enabled = %+v, want all false", cfg.Adapters)
 	}
 }
@@ -282,12 +273,12 @@ func TestRuntimeConfigRejectsUnsafeEnabledComponentSettings(t *testing.T) {
 			want: "settings_page_id is required",
 		},
 		{
-			name: "missing mattermost channel",
+			name: "empty confluence action executor",
 			mutate: func(cfg *RuntimeConfig) {
-				cfg.Adapters.Mattermost.Enabled = true
-				cfg.Adapters.Mattermost.Channel = ""
+				cfg.Adapters.Confluence.Enabled = true
+				cfg.Adapters.Confluence.ActionExecutor = ""
 			},
-			want: "channel is required",
+			want: "action_executor must not be empty",
 		},
 		{
 			name: "missing badgedb path",
@@ -338,15 +329,6 @@ func TestDefaultRuntimeConfigMatchesRepositoryAdminAddress(t *testing.T) {
 	cfg := DefaultRuntimeConfig()
 	if cfg.Admin.Address != "127.0.0.1:18080" {
 		t.Fatalf("admin address = %q, want 127.0.0.1:18080", cfg.Admin.Address)
-	}
-}
-
-func TestRuntimeConfigAllowsMattermostWithoutWebSocket(t *testing.T) {
-	cfg := DefaultRuntimeConfig()
-	cfg.Adapters.Mattermost.Enabled = true
-	cfg.Adapters.Mattermost.WebsocketURL = ""
-	if err := cfg.Validate(); err != nil {
-		t.Fatalf("validate HTTP-only Mattermost config: %v", err)
 	}
 }
 

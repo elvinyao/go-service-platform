@@ -2,6 +2,8 @@ package manager
 
 import (
 	"context"
+	stderrors "errors"
+	"fmt"
 	"github.com/elvinyao/go-service-platform/internal/service"
 	appctx "github.com/elvinyao/go-service-platform/pkg/context"
 	"github.com/elvinyao/go-service-platform/pkg/errors"
@@ -131,10 +133,12 @@ func (sm *ServiceManager) StartAll(ctx context.Context) error {
 	close(results)
 
 	var startErrors []string
+	causes := make(map[string]error)
 	var startedServices []service.Service
 	for result := range results {
 		if result.err != nil {
 			startErrors = append(startErrors, result.service.GetName())
+			causes[result.service.GetName()] = result.err
 		}
 		if result.startedByCall {
 			startedServices = append(startedServices, result.service)
@@ -151,7 +155,11 @@ func (sm *ServiceManager) StartAll(ctx context.Context) error {
 			sm.setState(ManagerStateStopped)
 		}
 		logger.ErrorfWithContext(ctx, "Failed to start %d services", len(startErrors))
-		err := errors.New(errors.TypeServiceUnavailable, "Failed to start some services", nil).
+		joined := make([]error, 0, len(startErrors))
+		for _, name := range startErrors {
+			joined = append(joined, fmt.Errorf("%s: %w", name, causes[name]))
+		}
+		err := errors.New(errors.TypeServiceUnavailable, "Failed to start some services", stderrors.Join(joined...)).
 			WithField("failed_services", startErrors)
 		if len(rollbackErrors) > 0 {
 			err.WithField("rollback_failures", rollbackErrors)

@@ -32,7 +32,8 @@ rules:
           thread: true
           template: 'pong :ping_pong: @{{field "payload.sender.username"}}'
 
-  # "!deploy <service>": acknowledge in the thread.
+  # "!deploy <service>": acknowledge in the thread. capture picks the argument
+  # out of the message.
   - id: deploy_command
     workflow: WorkflowEngine
     enabled: true
@@ -56,7 +57,7 @@ rules:
           backoff: "500ms"
         params:
           thread: true
-          template: 'Deploy requested by @{{field "payload.sender.username"}}: `{{.Content}}`'
+          template: 'Deploy of `{{capture `(?i)!deploy\s+(\S+)` .Content}}` requested by @{{field "payload.sender.username"}}'
 
   # Mentioned (or sent a direct message) without a command: explain usage.
   - id: help_on_mention

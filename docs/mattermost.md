@@ -2,7 +2,7 @@
 
 `pkg/mattermost` connects the rule engine to Mattermost as a bot account. Posts and reactions in the bot's channels become rule engine messages; rules answer with the `mattermost_post` and `mattermost_reaction` executors.
 
-This is the real integration. The older `adapters.mattermost` demo adapter, used by `make dev` against `fake-server`, only posts to one channel and is unrelated.
+Confluence-managed rules can post through the same bot: set `adapters.confluence.action_executor: mattermost_post` (see [Configuration](configuration.md#demo-adapter-fields)).
 
 ## Five-Minute Local Setup
 
@@ -29,11 +29,11 @@ Then log in, open `bot-test`, and try:
 | You type | The bot |
 | --- | --- |
 | `!ping` | reacts with ✅ and replies `pong` in the thread |
-| `!deploy api` | acknowledges in the thread |
+| `!deploy api` | acknowledges in the thread, naming the service `api` |
 | `@gsp-bot hello`, or any direct message to the bot | replies with usage help in the thread |
 | a 👍 reaction on any post | logs it (see the runtime log) |
 
-The rules live in `config/profiles/mattermost/workflow-rules.yaml`; restart `make mattermost-bot` after editing them.
+The rules live in `config/profiles/mattermost/workflow-rules.yaml`; restart `make mattermost-bot` after editing them. `make mattermost-check EVENT=examples/events/mattermost-deploy.json` shows what they do with an event, without a server or token.
 
 Other targets: `make mattermost-down` stops the containers and keeps data; `make mattermost-reset` deletes all data and the `.env` file. Set `MATTERMOST_PORT` to use a port other than 8065. The compose file is for local development only: fixed passwords, no TLS, and local mode enabled.
 
@@ -113,7 +113,7 @@ actions:
 
 - `mattermost_post` renders `template` with the usual template data and helpers (see [Executors](executors.md#templates)). The text is sent as JSON by the client, so quotes and line breaks in user content need no escaping.
 - With `thread: true`, a reply to a post goes into that post's thread; for a reaction event, the reacted-to post is looked up to find its thread.
-- Retrying `mattermost_post` is safe. Each post carries a `pending_post_id` derived from the event ID, action ID and channel, and Mattermost returns the existing post instead of posting twice.
+- Retrying `mattermost_post` is safe. Each post carries a `pending_post_id` derived from the event ID, action ID, channel, thread and text, and Mattermost returns the existing post instead of posting twice.
 - Configuration mistakes and 4xx responses (except 408 and 429) are permanent and not retried. Network errors, 408, 429 and 5xx responses are retried per the action's retry policy.
 
 ## Reliability

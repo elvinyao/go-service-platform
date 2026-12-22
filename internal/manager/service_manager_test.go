@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,6 +73,9 @@ func TestServiceManagerStartAllReturnsPartialFailure(t *testing.T) {
 	err := sm.StartAll(context.Background())
 	if err == nil {
 		t.Fatalf("expected start failure")
+	}
+	if !strings.Contains(err.Error(), "bad: ") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("start error %q should name the service and its cause", err)
 	}
 	if ok.running {
 		t.Fatalf("ok service running = true, want rollback to stop it")

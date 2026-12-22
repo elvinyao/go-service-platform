@@ -54,7 +54,7 @@ func TestPostExecutorRepliesInChannelAndThread(t *testing.T) {
 	if first.PendingPostID == "" || first.PendingPostID == second.PendingPostID {
 		t.Fatalf("pending post IDs should be set and differ per channel: %q %q", first.PendingPostID, second.PendingPostID)
 	}
-	if pendingPostID("m", "a", "c") != pendingPostID("m", "a", "c") || pendingPostID("", "a", "c") != "" {
+	if pendingPostID("m", "a", first) != pendingPostID("m", "a", first) || pendingPostID("", "a", first) != "" {
 		t.Fatalf("pending post ID must be stable and empty without a message ID")
 	}
 }
@@ -182,5 +182,29 @@ func TestExecutorsValidateAction(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// Action IDs are optional, so two different posts for one event must not share
+// a pending post ID: Mattermost would drop the second as a retry.
+func TestPostExecutorKeepsDifferentPostsWithoutActionIDs(t *testing.T) {
+	fake := newFakeMattermost(t)
+	exec := NewPostExecutor(fake.client(t))
+	message := postMessage("p1", "p1")
+	for _, params := range []map[string]interface{}{
+		{"template": "first"},
+		{"template": "second"},
+		{"template": "second", "thread": true},
+	} {
+		if err := exec.Execute(context.Background(), message, ruleengine.Action{Params: params}); err != nil {
+			t.Fatalf("post %v: %v", params, err)
+		}
+	}
+	ids := map[string]bool{}
+	for _, post := range fake.posts {
+		ids[post.PendingPostID] = true
+	}
+	if len(fake.posts) != 3 || len(ids) != 3 {
+		t.Fatalf("posts = %+v, want three with different pending IDs", fake.posts)
 	}
 }

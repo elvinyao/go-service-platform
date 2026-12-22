@@ -18,7 +18,7 @@ The SDK provides:
 
 Mattermost is supported as a real bot platform: `pkg/mattermost` turns a bot's posts and reactions into events and answers with posts, thread replies, and reactions. `make mattermost-up` starts a local Mattermost with a ready bot; see [Mattermost Bots](docs/mattermost.md).
 
-Confluence, BadgeDB, and the `adapters.mattermost` channel poster are optional demo adapters. They are not required by the framework SDK or the default YAML-first profile.
+Confluence and BadgeDB are optional demo adapters. They are not required by the framework SDK or the default YAML-first profile.
 
 ## Requirements
 
@@ -50,12 +50,12 @@ The runtime log should report a matched YAML rule and action. Stop both processe
 
 ## Runtime Profiles
 
-The repository intentionally has two local modes:
+The repository has three local modes:
 
 | Mode | Command | Providers | Executors | Purpose |
 | --- | --- | --- | --- | --- |
 | YAML-first | `make fake-server`, then `make run` | YAML | `log`, `http` | Learn and build without business-specific adapters |
-| Full demo | `make dev` | YAML, Confluence | `log`, `http`, Mattermost, BadgeDB | Exercise all reference integrations |
+| Full demo | `make dev` | YAML, Confluence | `log`, `http`, BadgeDB | Exercise all reference integrations |
 | Mattermost bot | `make mattermost-up`, then `make mattermost-bot` | YAML | `log`, `http`, `mattermost_post`, `mattermost_reaction` | Run a bot against a local Mattermost |
 
 `make run` loads `config/runtime.yaml`, `config/rule-engine.yaml`, and `config/workflow-rules.yaml`. `make dev` selects `config/profiles/demo/runtime.yaml`, `config/profiles/demo/rule-engine.yaml`, and `config/profiles/demo/workflow-rules.yaml`; the demo rules add a `BADGE` event rule that exercises the BadgeDB `db` executor.
@@ -121,6 +121,13 @@ Select files with `RUNTIME_CONFIG`, `RULE_ENGINE_CONFIG`, and `WORKFLOW_RULES`. 
 
 Configuration loading is strict. Unknown YAML fields, multiple YAML documents, invalid durations or URLs, duplicate names, invalid composition modes, missing explicitly selected files, unavailable providers, unknown or unreachable rule workflows, and rules that reference unregistered executors fail startup with a descriptive error.
 
+Check a configuration without starting the service, or see what the rules would do with one event:
+
+```bash
+make check
+make check EVENT=examples/events/aaa.json
+```
+
 See [Configuration](docs/configuration.md) for every field and override.
 
 ## Rules
@@ -174,6 +181,8 @@ rules:
           body_template: '{"channel":{{json .Payload.channel.id}},"text":{{json (printf "Hi <@%s>" .UserID)}}}'
 ```
 
+Templates can read a command's argument with `` {{capture `!deploy\s+(\S+)` .Content}} ``; see [Templates](docs/executors.md#templates).
+
 Built-in executors are `log` and `http`; applications can register their own `executor.Executor` implementations. See [Rule Engine](docs/rule-engine.md) for condition and retry semantics.
 
 ## Public Packages
@@ -192,8 +201,10 @@ Built-in executors are `log` and `http`; applications can register their own `ex
 Add the SDK to a bot project with a tagged version:
 
 ```bash
-go get github.com/elvinyao/go-service-platform@v0.1.0
+go get github.com/elvinyao/go-service-platform@v0.2.0
 ```
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed since each release. `main` can be ahead of the newest tag.
 
 Packages below `internal/` implement the reference application and demo adapters. External applications cannot and should not import them.
 
@@ -224,7 +235,7 @@ go run ./examples/websocket-to-log
 go run ./examples/websocket-to-mattermost
 ```
 
-The IM bot, HTTP gateway, and custom executor need no external services. The WebSocket examples require `make fake-server` in another terminal. See [Runnable Examples](examples/README.md) for complete inputs, environment variables, and five reusable rule sets.
+The IM bot, HTTP gateway, and custom executor need no external services. The WebSocket examples require `make fake-server` in another terminal, and `websocket-to-mattermost` also needs the local Mattermost from `make mattermost-up`. See [Runnable Examples](examples/README.md) for complete inputs, environment variables, and five reusable rule sets.
 
 ## Development
 
@@ -234,7 +245,7 @@ make test-race
 make coverage
 ```
 
-`make coverage` enforces at least 90% statement coverage for every package that contains tests in both Go modules. GitHub Actions runs a `gofmt` check and these three targets on every pull request and on pushes to `main`.
+`make coverage` enforces at least 90% statement coverage for every package that contains tests in both Go modules. GitHub Actions runs a `gofmt` check, these three targets, and a Docker Compose smoke test on every pull request and on pushes to `main`.
 
 New users should begin with [Getting Started](docs/getting-started.md), then use the [Framework Cookbook](docs/cookbook.md) for focused extension recipes. The full developer workflow, debugger setup, architecture tour, troubleshooting steps, and six realistic use cases are in the [Development Guidebook](docs/development.md).
 
@@ -245,7 +256,7 @@ cmd/go-service-platform/       Reference runtime entry point
 config/                     Base and demo-profile configuration
 docs/                       Architecture and developer documentation
 examples/                   Programs using public framework packages
-fake-server/                Local Confluence-, Mattermost-, and WebSocket-like APIs
+fake-server/                Local Confluence-like API and WebSocket event source
 internal/adapters/          Optional demo provider and executors
 internal/app/               Reference runtime wiring and admin API
 internal/service/           Lifecycle-managed reference services
