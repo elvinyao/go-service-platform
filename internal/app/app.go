@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	appVersion             = "1.0.0"
+	appVersion             = "0.2.0"
 	appStartOperationName  = "startup"
 	serviceShutdownTimeout = 10 * time.Second
 )

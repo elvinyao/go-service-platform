@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may contain breaking changes; they are listed first.
 
-## Unreleased
+## 0.2.0
 
 ### Breaking
 
@@ -23,6 +23,7 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 - `mattermost_post` lost a reply when two actions without distinct IDs answered one event in the same channel: Mattermost took the second post for a retry of the first.
 - Action deduplication dropped different actions without an ID when their params contained a map with non-text keys.
+- Health reports show the release version (`0.2.0`); they always said `1.0.0`.
 - A failed startup names the reason in its final error, not only the service.
 - Fatal and panic log lines have the level `fatal` and `panic` instead of `error+4` and `error+8`.
 - Regular expressions are no longer recompiled for every message.

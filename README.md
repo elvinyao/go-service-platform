@@ -201,7 +201,7 @@ Built-in executors are `log` and `http`; applications can register their own `ex
 Add the SDK to a bot project with a tagged version:
 
 ```bash
-go get github.com/elvinyao/go-service-platform@v0.1.0
+go get github.com/elvinyao/go-service-platform@v0.2.0
 ```
 
 [CHANGELOG.md](CHANGELOG.md) lists what changed since each release. `main` can be ahead of the newest tag.
