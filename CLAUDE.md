@@ -61,6 +61,11 @@ make build-fake
   ```bash
   docker compose up --build          # Override host admin port with ADMIN_PORT=8080
   ```
+- **Check configuration and rules offline** (`cmd/go-service-platform/check.go`, `internal/workflow/check.go`; executes nothing):
+  ```bash
+  make check EVENT=examples/events/aaa.json                          # honors RUNTIME_CONFIG / RULE_ENGINE_CONFIG / WORKFLOW_RULES
+  make mattermost-check EVENT=examples/events/mattermost-deploy.json
+  ```
 - **Send a sample event and inspect state**:
   ```bash
   curl -s -X POST http://localhost:8093/api/send \
@@ -93,7 +98,7 @@ Key engine invariants:
   - `single`: evaluates only the first provider in `providers`.
   - `or`: combines matched rules across all configured providers.
   - `and` / `pipeline`: **every** configured provider must match at least one rule or the resulting `ExecutionPlan` has zero actions (`pipeline` uses `pipeline_order` when non-empty).
-- **Deterministic ordering & deduplication**: Matched rules sort by ascending `Rule.Priority` (lower runs first). Actions are collected in rule order, optionally deduplicated (by `Action.ID`, or `Executor|JSON(Params)` when `ID` is empty), and sorted by ascending `Action.Priority`.
+- **Deterministic ordering & deduplication**: Matched rules sort by ascending `Rule.Priority` (lower runs first). Actions are collected in rule order, optionally deduplicated (by `Action.ID`, or `Executor|JSON(Params)` when `ID` is empty), and sorted by ascending `Action.Priority`. Different actions sharing an ID are a mistake: `Engine.Start` warns about them (`ruleengine.ActionIDConflicts`).
 - **Snapshot isolation**: `Composer` deep-clones configs, provider `RuleSet` snapshots, and actions so concurrent evaluation or callers cannot mutate provider state.
 - **Timeouts and retries**: `pipeline.Engine.executeAction` runs each action under the policy from `EngineConfig.ResolveExecution` (engine `execution` block, overridden per action by `timeout`/`retry`). Defaults are no timeout and one attempt. Errors wrapped with `executor.Permanent`, executor panics, and caller cancellation are never retried.
 - **Concurrent dispatch**: the reference runtime never calls `ProcessMessage` from the input loop; `WorkflowEngine.Submit` hands events to `pipeline.Dispatcher` (engine `dispatch` block). Events sharing `ordering_key` stay ordered on one worker, a full queue blocks or drops per `queue_full`, and events with a recently accepted `Message.ID` are skipped when `dedup.enabled`. Tests that send the same ID twice will see only one execution under the repository profiles. If `Dispatcher.Stop`'s context ends before the queue drains, it cancels in-flight handler contexts and skips queued events (`abandoned`).
@@ -102,9 +107,9 @@ Key engine invariants:
 ### Configuration & Startup Preflight
 
 Configuration is split across three files (selected via `RUNTIME_CONFIG`, `RULE_ENGINE_CONFIG`, and `WORKFLOW_RULES`):
-- `config/runtime.yaml` (or `config/profiles/demo/runtime.yaml`, or `config/profiles/mattermost/runtime.yaml`): admin server timeouts/address, WebSocket and Mattermost inputs, and adapter enablement. The Mattermost bot token is read only from `MATTERMOST_BOT_TOKEN` (`MATTERMOST_BOT_URL` overrides `inputs.mattermost.server_url`). There is no `adapters.mattermost` section any more; strict loading rejects it. (`config/config.yaml` is an unused migration stub.)
+- `config/runtime.yaml` (or `config/profiles/demo/runtime.yaml`, or `config/profiles/mattermost/runtime.yaml`): admin server timeouts/address, WebSocket and Mattermost inputs, and adapter enablement. The Mattermost bot token is read only from `MATTERMOST_BOT_TOKEN` (`MATTERMOST_BOT_URL` overrides `inputs.mattermost.server_url`). There is no `adapters.mattermost` section any more; strict loading rejects it.
 - `config/rule-engine.yaml` (or `config/profiles/demo/rule-engine.yaml`): workflow policies, provider lists, composition `mode`, and `action_merge`.
-- `config/workflow-rules.yaml` (or `config/profiles/demo/workflow-rules.yaml`, which adds a `BADGE` rule for the `db` executor): local rule definitions (comparison operators plus `any`/`all`/`not` groups over fixed fields and `payload.<path>`/`metadata.<path>`, validated by `validateCondition` in `pkg/ruleengine/validation.go`; Go `text/template` rendering via `executor.RenderTemplate` in `log` and `http` executors, with `missingkey=error` and the `json`, `field`, and `default` helpers; template errors are permanent).
+- `config/workflow-rules.yaml` (or `config/profiles/demo/workflow-rules.yaml`, which adds a `BADGE` rule for the `db` executor): local rule definitions (comparison operators plus `any`/`all`/`not` groups over fixed fields and `payload.<path>`/`metadata.<path>`, validated by `validateCondition` in `pkg/ruleengine/validation.go`; Go `text/template` rendering via `executor.RenderTemplate` in `log` and `http` executors, with `missingkey=error` and the `json`, `field`, `default`, and `capture` helpers; template errors are permanent).
 
 Validation is fail-fast and strict:
 - YAML loaders enforce `KnownFields(true)` and reject multi-document YAML, invalid URLs/durations, and duplicate IDs. Do not relax config validation to work around profile mismatches.

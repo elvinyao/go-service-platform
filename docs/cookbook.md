@@ -94,7 +94,7 @@ conditions:
     value: production
 ```
 
-All conditions in one rule must match. Missing fields do not match. Supported operators are `eq`, `contains`, and `regex`.
+All conditions in one rule must match. Missing fields do not match. See [Conditions](rule-engine.md#conditions) for every operator and for `any` / `all` / `not` groups.
 
 ## Recipe: Let Multiple Rules Contribute Actions
 
@@ -134,10 +134,10 @@ rules:
         priority: 200
         params:
           url: "http://127.0.0.1:9000/hooks/deployment"
-          body_template: '{"event_id":"{{.ID}}","status":"failed"}'
+          body_template: '{"event_id":{{json .ID}},"status":"failed"}'
 ```
 
-Lower priority numbers execute first. Action deduplication uses the action ID when one is present. Give distinct actions distinct IDs.
+Lower priority numbers execute first. Action deduplication uses the action ID when one is present, so give distinct actions distinct IDs: when two rules use one ID for different actions and both match, only the first action runs. Startup logs a warning for such rules, and `make check` prints it.
 
 ## Recipe: Send a Webhook
 
@@ -153,14 +153,14 @@ actions:
       url: "https://hooks.example.test/events"
       timeout_ms: 3000
       headers:
-        Authorization: "Bearer replace-at-deployment-time"
+        Authorization: "Bearer ${OPERATIONS_WEBHOOK_TOKEN}"
         X-Event-Source: go-service-platform
-      body_template: '{"id":"{{.ID}}","type":"{{.Type}}","content":"{{.Content}}"}'
+      body_template: '{"id":{{json .ID}},"type":{{json .Type}},"content":{{json .Content}}}'
 ```
 
-Production applications should not commit secrets in rule files. Build rules from a trusted source, inject secret-bearing clients through a custom executor, or substitute secrets at a controlled configuration boundary.
+Do not commit secrets in rule files. A header value can name an environment variable as `${NAME}`, and startup fails when it is not set.
 
-Template substitution does not automatically JSON-escape strings. Prefer stable identifiers in inline JSON templates. Use a custom executor with `encoding/json` when arbitrary user content must be sent as JSON.
+Always put event values into a JSON body with the `json` helper, which adds the quotes and escapes the text. See [Templates](executors.md#templates).
 
 ## Recipe: Register a Custom Executor
 
@@ -320,6 +320,49 @@ func handleEvent(w http.ResponseWriter, r *http.Request) {
 
 For Kafka, NATS, SQS, Pub/Sub, or a database outbox, keep transport acknowledgment outside the pipeline. Acknowledge only after applying the delivery policy your application needs.
 
+## Recipe: Read a Command's Arguments
+
+A chat command usually carries an argument. Match the command with a condition, and pick the argument out with the `capture` template helper, which returns the first group of a regular expression:
+
+```yaml
+rules:
+  - id: deploy-command
+    conditions:
+      - field: content
+        op: regex
+        value: '^!deploy\s+\S+'
+    actions:
+      - id: start-deploy
+        executor: http
+        params:
+          url: "https://deploy.example.test/jobs"
+          body_template: '{"service":{{json (capture `^!deploy\s+(\S+)` .Content)}},"requested_by":{{json .UserID}}}'
+```
+
+Quote the pattern with backquotes. Between double quotes every backslash must be written twice, and `\S` is reported as `invalid syntax`. `capture` returns `""` when nothing matches; combine it with `default` for an optional argument: `` {{capture `--env=(\S+)` .Content | default "staging"}} ``.
+
+## Recipe: Try Rules Without Running Anything
+
+`make check` validates the configuration and rules offline. Give it a JSON event to see what the rules would do with it:
+
+```bash
+WORKFLOW_RULES=my-rules.yaml make check EVENT=examples/events/aaa.json
+make mattermost-check EVENT=examples/events/mattermost-deploy.json
+```
+
+```text
+event type="message" id="post-1"
+  - ping: conditions[2]: want content regex "(^|\\s)!ping(\\s|$)", got "!deploy billing-api"
+  + deploy_command matches
+  ...
+
+actions, in order (not executed):
+  1. reply_deploy [mattermost_post]
+     template: Deploy of `billing-api` requested by @alice
+```
+
+It exits with a non-zero status when the configuration is invalid or a template of a planned action cannot be rendered, so it fits in CI. It covers the reference runtime's executors. In an application with its own executors, call `engine.Plan` to get the plan without running it, and `ruleengine.ExplainMismatch(rule, message)` to learn why a rule did not match.
+
 ## Recipe: Test a YAML Rule File
 
 Load the real file through `YAMLProvider`, start a pipeline with recording executors, and assert the plan:
@@ -413,7 +456,7 @@ The reference runtime supports environment overrides documented in `docs/configu
 
 ## Recipe: Diagnose an Event That Did Not Act
 
-Check the system in this order:
+Save the event as JSON and run `make check EVENT=event.json` with the same `RUNTIME_CONFIG`, `RULE_ENGINE_CONFIG`, and `WORKFLOW_RULES`: it names the first condition that failed in every rule. If that does not explain it, check the system in this order:
 
 1. Confirm the input decoded the expected `id`, `type`, and `metadata`.
 2. Inspect the pipeline or `/rule-engine` snapshot for the loaded provider version.

@@ -11,6 +11,8 @@ Run commands from the repository root. Every Go program in this directory import
 | `websocket-to-log` | YAML pipeline with WebSocket input | `fake-server` |
 | `websocket-to-mattermost` | WebSocket input and an HTTP action that posts to Mattermost with a token from the environment | `fake-server`, local Mattermost |
 
+`events/` holds sample events for `make check EVENT=...`, which shows what a rule file does with an event without running anything.
+
 ## Basic Rule Pipeline
 
 This example builds a pipeline from a static provider and the built-in log executor, then processes one message without external services.

@@ -29,7 +29,7 @@ func newHandler(out io.Writer, cfg Config) slog.Handler {
 			switch a.Key {
 			case slog.LevelKey:
 				if level, ok := a.Value.Any().(slog.Level); ok {
-					a.Value = slog.StringValue(strings.ToLower(level.String()))
+					a.Value = slog.StringValue(levelName(level))
 				}
 			case slog.TimeKey:
 				if t := a.Value.Time(); !t.IsZero() && cfg.TimeFormat != "" {
@@ -39,6 +39,18 @@ func newHandler(out io.Writer, cfg Config) slog.Handler {
 			return a
 		},
 	})
+}
+
+// levelName returns the lowercase level, naming the two levels slog lacks.
+func levelName(level slog.Level) string {
+	switch level {
+	case levelFatal:
+		return "fatal"
+	case levelPanic:
+		return "panic"
+	default:
+		return strings.ToLower(level.String())
+	}
 }
 
 type orderedJSONHandler struct {
@@ -93,7 +105,7 @@ func (h *orderedJSONHandler) Handle(_ context.Context, r slog.Record) error {
 
 	payload := map[string]interface{}{
 		"time":  timestamp.Format(timeFormat),
-		"level": strings.ToLower(r.Level.String()),
+		"level": levelName(r.Level),
 		"msg":   r.Message,
 	}
 

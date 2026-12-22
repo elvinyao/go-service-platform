@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elvinyao/go-service-platform/pkg/executor"
+	"github.com/elvinyao/go-service-platform/pkg/logger"
 	"github.com/elvinyao/go-service-platform/pkg/ruleengine"
 )
 
@@ -182,6 +183,14 @@ func (e *Engine) Start(ctx context.Context) error {
 		return e.rollbackStartup(err)
 	}
 
+	ruleSets := make(map[string]ruleengine.RuleSet, len(names))
+	for _, name := range names {
+		ruleSets[name] = e.providers[name].Snapshot(ctx)
+	}
+	for _, conflict := range ruleengine.ActionIDConflicts(e.config, ruleSets) {
+		logger.WarnfWithContext(ctx, "Rules may lose actions: %s", conflict)
+	}
+
 	executorTypes := e.executors.ListTypes()
 	for _, executorType := range executorTypes {
 		actionExecutor := e.executorInstances[executorType]
@@ -317,6 +326,17 @@ func retainNames(names []string, retained map[string]struct{}) []string {
 		}
 	}
 	return result
+}
+
+// Plan returns the rules and actions Process would run for message, without
+// running them. Use it to test rules or to preview their effect.
+func (e *Engine) Plan(ctx context.Context, workflow string, message ruleengine.Message) (ruleengine.ExecutionPlan, error) {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.state != engineStateRunning {
+		return ruleengine.ExecutionPlan{}, fmt.Errorf("pipeline is not started")
+	}
+	return e.composer.BuildExecutionPlan(ctx, workflow, message)
 }
 
 // Process builds and executes a plan for one message.

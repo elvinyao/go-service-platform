@@ -50,7 +50,7 @@ The runtime log should report a matched YAML rule and action. Stop both processe
 
 ## Runtime Profiles
 
-The repository intentionally has two local modes:
+The repository has three local modes:
 
 | Mode | Command | Providers | Executors | Purpose |
 | --- | --- | --- | --- | --- |
@@ -121,6 +121,13 @@ Select files with `RUNTIME_CONFIG`, `RULE_ENGINE_CONFIG`, and `WORKFLOW_RULES`. 
 
 Configuration loading is strict. Unknown YAML fields, multiple YAML documents, invalid durations or URLs, duplicate names, invalid composition modes, missing explicitly selected files, unavailable providers, unknown or unreachable rule workflows, and rules that reference unregistered executors fail startup with a descriptive error.
 
+Check a configuration without starting the service, or see what the rules would do with one event:
+
+```bash
+make check
+make check EVENT=examples/events/aaa.json
+```
+
 See [Configuration](docs/configuration.md) for every field and override.
 
 ## Rules
@@ -174,6 +181,8 @@ rules:
           body_template: '{"channel":{{json .Payload.channel.id}},"text":{{json (printf "Hi <@%s>" .UserID)}}}'
 ```
 
+Templates can read a command's argument with `` {{capture `!deploy\s+(\S+)` .Content}} ``; see [Templates](docs/executors.md#templates).
+
 Built-in executors are `log` and `http`; applications can register their own `executor.Executor` implementations. See [Rule Engine](docs/rule-engine.md) for condition and retry semantics.
 
 ## Public Packages
@@ -194,6 +203,8 @@ Add the SDK to a bot project with a tagged version:
 ```bash
 go get github.com/elvinyao/go-service-platform@v0.1.0
 ```
+
+[CHANGELOG.md](CHANGELOG.md) lists what changed since each release. `main` can be ahead of the newest tag.
 
 Packages below `internal/` implement the reference application and demo adapters. External applications cannot and should not import them.
 
@@ -234,7 +245,7 @@ make test-race
 make coverage
 ```
 
-`make coverage` enforces at least 90% statement coverage for every package that contains tests in both Go modules. GitHub Actions runs a `gofmt` check and these three targets on every pull request and on pushes to `main`.
+`make coverage` enforces at least 90% statement coverage for every package that contains tests in both Go modules. GitHub Actions runs a `gofmt` check, these three targets, and a Docker Compose smoke test on every pull request and on pushes to `main`.
 
 New users should begin with [Getting Started](docs/getting-started.md), then use the [Framework Cookbook](docs/cookbook.md) for focused extension recipes. The full developer workflow, debugger setup, architecture tour, troubleshooting steps, and six realistic use cases are in the [Development Guidebook](docs/development.md).
 

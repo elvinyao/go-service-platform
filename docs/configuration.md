@@ -249,6 +249,15 @@ Rule behavior:
 - Conditions support comparison operators and `any` / `all` / `not` groups over the fixed message fields and `payload.<path>` / `metadata.<path>`; see [Conditions](rule-engine.md#conditions).
 - Referencing an executor that was not registered fails pipeline startup.
 
+## Checking a Configuration Offline
+
+```bash
+make check                                             # or: go-service-platform check
+make check EVENT=examples/events/aaa.json              # also dry-run one event
+```
+
+`check` reads the same three files and environment variables as the service and applies the same validation, without opening a connection or a port. Variables that hold secrets, such as `MATTERMOST_BOT_TOKEN`, must be set, but any non-empty value will do. Rules that come from Confluence are not checked. The exit status is non-zero on any error.
+
 ## Strict Validation Examples
 
 These errors intentionally stop the process:

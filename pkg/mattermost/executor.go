@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/elvinyao/go-service-platform/pkg/executor"
 	"github.com/elvinyao/go-service-platform/pkg/ruleengine"
@@ -25,8 +26,8 @@ const (
 //	channel_id  where to post; defaults to the event's payload.channel.id
 //	thread      true to reply in the thread of the triggering post
 //
-// Retries are safe: each post carries a pending_post_id derived from the
-// event ID, action ID and channel, so Mattermost returns the first post
+// Retries are safe: each post carries a pending_post_id derived from the event
+// ID, action ID, channel, thread and text, so Mattermost returns the first post
 // instead of posting again.
 type PostExecutor struct {
 	client *Client
@@ -75,11 +76,7 @@ func (e *PostExecutor) Execute(ctx context.Context, message ruleengine.Message, 
 		return executor.Permanent(errors.New("mattermost_post needs params.channel_id or an event with payload.channel.id"))
 	}
 
-	post := Post{
-		ChannelID:     channelID,
-		Message:       text,
-		PendingPostID: pendingPostID(message.ID, action.ID, channelID),
-	}
+	post := Post{ChannelID: channelID, Message: text}
 	if thread, _ := action.Params["thread"].(bool); thread {
 		rootID, err := e.threadRoot(ctx, message)
 		if err != nil {
@@ -87,6 +84,7 @@ func (e *PostExecutor) Execute(ctx context.Context, message ruleengine.Message, 
 		}
 		post.RootID = rootID
 	}
+	post.PendingPostID = pendingPostID(message.ID, action.ID, post)
 	_, err = e.client.CreatePost(ctx, post)
 	return err
 }
@@ -177,11 +175,14 @@ func payloadString(message ruleengine.Message, path string) string {
 }
 
 // pendingPostID is stable for one action on one event, so retries of that
-// action are recognized by Mattermost as the same post.
-func pendingPostID(messageID, actionID, channelID string) string {
+// action are recognized by Mattermost as the same post. The post is included
+// because action IDs are optional: two different posts for one event must not
+// be mistaken for a retry, or Mattermost would silently drop the second.
+func pendingPostID(messageID, actionID string, post Post) string {
 	if messageID == "" {
 		return ""
 	}
-	sum := sha256.Sum256([]byte(messageID + "\x00" + actionID + "\x00" + channelID))
+	parts := []string{messageID, actionID, post.ChannelID, post.RootID, post.Message}
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return "gsp-" + hex.EncodeToString(sum[:16])
 }

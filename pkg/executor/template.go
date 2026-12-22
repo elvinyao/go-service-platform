@@ -12,11 +12,14 @@ import (
 // ParseTemplate reports whether tmpl is a valid template for RenderTemplate,
 // without rendering it. Executors use it to validate actions at startup.
 func ParseTemplate(tmpl string) error {
-	_, err := template.New("executor").
+	parsed, err := template.New("executor").
 		Option("missingkey=error").
 		Funcs(templateFuncs(ruleengine.Message{})).
 		Parse(tmpl)
-	return err
+	if err != nil {
+		return err
+	}
+	return checkCapturePatterns(parsed)
 }
 
 // RenderTemplate renders tmpl with Go text/template against msg.
@@ -33,6 +36,9 @@ func ParseTemplate(tmpl string) error {
 //     "payload.thread.id", or "" when it is absent.
 //   - default FALLBACK VALUE returns FALLBACK when VALUE is nil or "":
 //     {{field "payload.channel.name" | default "unknown"}}.
+//   - capture PATTERN VALUE returns the first group of the regular expression
+//     PATTERN in VALUE (the whole match without a group), or "" when it does not
+//     match: {{capture `!deploy\s+(\S+)` .Content}}.
 func RenderTemplate(tmpl string, msg ruleengine.Message) (string, error) {
 	if tmpl == "" {
 		return "", nil
@@ -65,7 +71,8 @@ func RenderTemplate(tmpl string, msg ruleengine.Message) (string, error) {
 
 func templateFuncs(msg ruleengine.Message) template.FuncMap {
 	return template.FuncMap{
-		"json": templateJSON,
+		"json":    templateJSON,
+		"capture": templateCapture,
 		"field": func(path string) interface{} {
 			value, ok := msg.Field(path)
 			if !ok {

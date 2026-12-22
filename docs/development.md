@@ -1290,6 +1290,8 @@ Do not work around these errors by removing validation. Correct the selected pro
 
 ### Messages do not trigger actions
 
+Run `make check EVENT=event.json` with the event and the same configuration variables; it says which condition each rule failed on.
+
 Check:
 
 - Is fake-server running?

@@ -2,7 +2,6 @@ package ruleengine
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sort"
 )
@@ -84,12 +83,7 @@ func (c *Composer) BuildExecutionPlan(ctx context.Context, workflow string, msg 
 	})
 
 	actions := collectActions(selected)
-	mergeCfg := policy.ActionMerge
-	if mergeCfg.Order == "" {
-		mergeCfg = c.config.ActionMerge
-	}
-
-	actions = mergeActions(actions, mergeCfg)
+	actions = mergeActions(actions, effectiveActionMerge(c.config, policy))
 
 	return ExecutionPlan{
 		Workflow: workflow,
@@ -192,15 +186,7 @@ func actionDedupKey(action Action) string {
 	if action.ID != "" {
 		return action.ID
 	}
-
-	params := "{}"
-	if len(action.Params) > 0 {
-		if b, err := json.Marshal(action.Params); err == nil {
-			params = string(b)
-		}
-	}
-
-	return action.Executor + "|" + params
+	return actionContentKey(action)
 }
 
 // CloneEngineConfig returns a copy whose workflow slices can be mutated safely.

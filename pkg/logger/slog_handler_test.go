@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	appctx "github.com/elvinyao/go-service-platform/pkg/context"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,4 +54,12 @@ func TestBusinessCallerLocation(t *testing.T) {
 	assert.NotContains(t, file, "/pkg/logger/context_logger.go")
 	assert.NotContains(t, function, "github.com/elvinyao/go-service-platform/pkg/logger.Info")
 	assert.NotContains(t, function, "github.com/elvinyao/go-service-platform/pkg/logger.InfoWithContext")
+}
+
+func TestLevelNamesFatalAndPanic(t *testing.T) {
+	for level, want := range map[slog.Level]string{levelFatal: "fatal", levelPanic: "panic", slog.LevelWarn: "warn"} {
+		if got := levelName(level); got != want {
+			t.Errorf("levelName(%d) = %q, want %q", level, got, want)
+		}
+	}
 }

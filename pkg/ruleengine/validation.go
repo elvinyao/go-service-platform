@@ -2,7 +2,6 @@ package ruleengine
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 )
 
@@ -82,13 +81,22 @@ func validateCondition(prefix string, condition Condition) error {
 		return fmt.Errorf("%s.field %q is invalid", prefix, condition.Field)
 	}
 	switch condition.Op {
-	case OpEq, OpNe, OpContains, OpNotContains, OpPrefix, OpSuffix:
+	case OpEq, OpNe: // a null value is a valid comparison
+	case OpContains, OpNotContains, OpPrefix, OpSuffix:
+		if condition.Value == nil {
+			return fmt.Errorf("%s.value is required for op %q", prefix, condition.Op)
+		}
 	case OpExists, OpNotExists:
 		if condition.Value != nil {
 			return fmt.Errorf("%s.value must be omitted for op %q", prefix, condition.Op)
 		}
 	case OpRegex:
-		if _, err := regexp.Compile(normalizeValue(condition.Value)); err != nil {
+		if condition.Value == nil {
+			return fmt.Errorf("%s.value is required for op %q", prefix, condition.Op)
+		}
+		// The compiled pattern is cached: the composer validates rules again
+		// for every message.
+		if _, err := compileConditionRegex(condition); err != nil {
 			return fmt.Errorf("%s.value regex is invalid: %w", prefix, err)
 		}
 	case OpIn, OpNotIn:

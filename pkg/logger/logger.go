@@ -16,6 +16,12 @@ import (
 
 type Fields = map[string]interface{}
 
+// Levels above slog's own.
+const (
+	levelFatal = slog.LevelError + 4
+	levelPanic = slog.LevelError + 8
+)
+
 var (
 	logMu       sync.RWMutex
 	levelVar    = new(slog.LevelVar)
@@ -250,24 +256,24 @@ func (e *Entry) Errorf(format string, args ...interface{}) {
 }
 
 func (e *Entry) Fatal(args ...interface{}) {
-	e.log(slog.LevelError+4, fmt.Sprint(args...))
+	e.log(levelFatal, fmt.Sprint(args...))
 	os.Exit(1)
 }
 
 func (e *Entry) Fatalf(format string, args ...interface{}) {
-	e.log(slog.LevelError+4, fmt.Sprintf(format, args...))
+	e.log(levelFatal, fmt.Sprintf(format, args...))
 	os.Exit(1)
 }
 
 func (e *Entry) Panic(args ...interface{}) {
 	msg := fmt.Sprint(args...)
-	e.log(slog.LevelError+8, msg)
+	e.log(levelPanic, msg)
 	panic(msg)
 }
 
 func (e *Entry) Panicf(format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
-	e.log(slog.LevelError+8, msg)
+	e.log(levelPanic, msg)
 	panic(msg)
 }
 

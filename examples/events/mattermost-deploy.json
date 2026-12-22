@@ -1,0 +1,15 @@
+{
+  "id": "post-1",
+  "type": "message",
+  "content": "!deploy billing-api",
+  "user_id": "alice-id",
+  "payload": {
+    "platform": "mattermost",
+    "event": "posted",
+    "post": {"id": "post-1", "root_id": "", "thread_id": "post-1", "is_reply": false},
+    "channel": {"id": "channel-1", "name": "bot-test", "type": "public"},
+    "sender": {"id": "alice-id", "username": "alice", "is_bot": false},
+    "mentions": [],
+    "bot_mentioned": false
+  }
+}

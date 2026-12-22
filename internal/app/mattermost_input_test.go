@@ -59,9 +59,15 @@ func TestAppRunsMattermostProfileRules(t *testing.T) {
 	if posts[1].RootID != helpID || !strings.Contains(posts[1].Message, "!ping") {
 		t.Fatalf("help reply = %+v", posts[1])
 	}
+
+	deployID := srv.EmitPost(mattermosttest.PostEvent{Message: "please !Deploy billing-api now"})
+	posts = srv.WaitForPosts(t, 3, 3*time.Second)
+	if posts[2].RootID != deployID || posts[2].Message != "Deploy of `billing-api` requested by @alice" {
+		t.Fatalf("deploy reply = %+v", posts[2])
+	}
 	time.Sleep(100 * time.Millisecond)
-	if got := len(srv.Posts()); got != 2 {
-		t.Fatalf("bot posted %d times, want 2", got)
+	if got := len(srv.Posts()); got != 3 {
+		t.Fatalf("bot posted %d times, want 3", got)
 	}
 }
 
@@ -77,8 +83,7 @@ func TestAppStartFailsWhenMattermostRejectsTheToken(t *testing.T) {
 	srv := mattermosttest.NewServer(t)
 	application := New("test-bot", mattermostRuntimeConfig(srv.URL, "wrong-token"),
 		"../../config/profiles/mattermost/rule-engine.yaml", "../../config/profiles/mattermost/workflow-rules.yaml")
-	// The manager logs the cause ("mattermost rejected the bot token").
-	if err := application.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "start services") {
+	if err := application.Start(context.Background()); err == nil || !strings.Contains(err.Error(), "mattermost rejected the bot token") {
 		t.Fatalf("start error = %v", err)
 	}
 	if application.State() != AppStateStopped {

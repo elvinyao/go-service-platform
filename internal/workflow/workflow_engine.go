@@ -33,21 +33,13 @@ type EngineAdminSnapshot struct {
 }
 
 func NewWorkflowEngine(ctx context.Context, sm *manager.ServiceManager, configPath, rulesPath string, configs ...runtimeconfig.RuntimeConfig) (*WorkflowEngine, error) {
-	cfg, err := ruleengine.LoadEngineConfig(configPath)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to load rule engine config", errors.TypeInvalidInput)
-	}
-
 	runtimeCfg := runtimeconfig.DefaultRuntimeConfig()
 	if len(configs) > 0 {
 		runtimeCfg = configs[0]
 	}
-	if err := runtimeCfg.Validate(); err != nil {
-		return nil, errors.Wrap(err, "invalid runtime config", errors.TypeInvalidInput)
-	}
-	cfg, err = filterEngineConfigForRuntime(cfg, runtimeCfg)
+	cfg, err := loadEngineConfig(configPath, runtimeCfg)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to apply runtime config to rule engine", errors.TypeInvalidInput)
+		return nil, err
 	}
 
 	providers := map[string]ruleengine.RuleProvider{
@@ -56,20 +48,13 @@ func NewWorkflowEngine(ctx context.Context, sm *manager.ServiceManager, configPa
 	if runtimeCfg.Adapters.Confluence.Enabled && engineUsesProvider(cfg, "confluence") {
 		providers["confluence"] = confluence.NewProvider("confluence", ruleengine.DefaultWorkflowName, runtimeCfg.Adapters.Confluence.ActionExecutor, sm)
 	}
-	allExecutors := []coreexecutor.Executor{
-		coreexecutor.NewLogExecutor(),
-		coreexecutor.NewHTTPExecutor(),
-	}
-	if runtimeCfg.Adapters.BadgeDB.Enabled {
-		allExecutors = append(allExecutors, badgedb.NewExecutor(sm))
-	}
+	var bot *mmbot.Client
 	if runtimeCfg.Inputs.Mattermost.Enabled {
-		botExecutors, err := mattermostBotExecutors(ctx, sm)
-		if err != nil {
+		if bot, err = mattermostInputClient(ctx, sm); err != nil {
 			return nil, errors.Wrap(err, "failed to set up Mattermost executors", errors.TypeInvalidInput)
 		}
-		allExecutors = append(allExecutors, botExecutors...)
 	}
+	allExecutors := runtimeExecutors(runtimeCfg, sm, bot)
 	providerList := make([]ruleengine.RuleProvider, 0, len(providers))
 	for _, provider := range providers {
 		providerList = append(providerList, provider)
@@ -98,9 +83,41 @@ func NewWorkflowEngine(ctx context.Context, sm *manager.ServiceManager, configPa
 	return w, nil
 }
 
-// mattermostBotExecutors returns the executors that answer through the
-// Mattermost bot input's client.
-func mattermostBotExecutors(ctx context.Context, sm *manager.ServiceManager) ([]coreexecutor.Executor, error) {
+// loadEngineConfig reads the engine config and drops the providers that
+// runtimeCfg disables.
+func loadEngineConfig(configPath string, runtimeCfg runtimeconfig.RuntimeConfig) (ruleengine.EngineConfig, error) {
+	cfg, err := ruleengine.LoadEngineConfig(configPath)
+	if err != nil {
+		return ruleengine.EngineConfig{}, errors.Wrap(err, "failed to load rule engine config", errors.TypeInvalidInput)
+	}
+	if err := runtimeCfg.Validate(); err != nil {
+		return ruleengine.EngineConfig{}, errors.Wrap(err, "invalid runtime config", errors.TypeInvalidInput)
+	}
+	cfg, err = filterEngineConfigForRuntime(cfg, runtimeCfg)
+	if err != nil {
+		return ruleengine.EngineConfig{}, errors.Wrap(err, "failed to apply runtime config to rule engine", errors.TypeInvalidInput)
+	}
+	return cfg, nil
+}
+
+// runtimeExecutors returns the executors runtimeCfg enables. bot is needed
+// only when the Mattermost input is enabled.
+func runtimeExecutors(runtimeCfg runtimeconfig.RuntimeConfig, sm *manager.ServiceManager, bot *mmbot.Client) []coreexecutor.Executor {
+	executors := []coreexecutor.Executor{
+		coreexecutor.NewLogExecutor(),
+		coreexecutor.NewHTTPExecutor(),
+	}
+	if runtimeCfg.Adapters.BadgeDB.Enabled {
+		executors = append(executors, badgedb.NewExecutor(sm))
+	}
+	if runtimeCfg.Inputs.Mattermost.Enabled {
+		executors = append(executors, mmbot.NewPostExecutor(bot), mmbot.NewReactionExecutor(bot))
+	}
+	return executors
+}
+
+// mattermostInputClient returns the Mattermost bot input's client.
+func mattermostInputClient(ctx context.Context, sm *manager.ServiceManager) (*mmbot.Client, error) {
 	svc, ok := sm.GetServiceByName(ctx, service.MattermostInputServiceName)
 	if !ok {
 		return nil, fmt.Errorf("%s is not registered", service.MattermostInputServiceName)
@@ -109,11 +126,7 @@ func mattermostBotExecutors(ctx context.Context, sm *manager.ServiceManager) ([]
 	if !ok {
 		return nil, fmt.Errorf("%s has unexpected type %T", service.MattermostInputServiceName, svc)
 	}
-	client := input.Client()
-	return []coreexecutor.Executor{
-		mmbot.NewPostExecutor(client),
-		mmbot.NewReactionExecutor(client),
-	}, nil
+	return input.Client(), nil
 }
 
 func filterEngineConfigForRuntime(cfg ruleengine.EngineConfig, runtimeCfg runtimeconfig.RuntimeConfig) (ruleengine.EngineConfig, error) {

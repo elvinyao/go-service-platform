@@ -65,6 +65,8 @@ A condition is either a comparison (`field`, `op`, `value`) or one logical group
 
 Values are compared in normalized text form, so the number `3` equals the text `"3"`. Numeric operators accept numbers and numeric text; anything else does not match.
 
+Only `eq` and `ne` accept a missing or `null` value, which compares with a `null` payload value.
+
 Add `ignore_case: true` to compare text case-insensitively. It applies to every operator except the numeric and existence ones.
 
 A fixed field that is empty (an empty string, or a zero `timestamp`) counts as absent. A `payload` or `metadata` path is present whenever its key is, even if the value is `null`.
@@ -177,9 +179,13 @@ Matched rules and actions are sorted by ascending priority. Stable sorting prese
 
 Action deduplication uses `action.id` when it is present. Without an ID, the key is the executor type plus serialized params. Give important actions explicit IDs so deduplication behavior remains obvious during review.
 
+An ID must stand for one action. When two rules use the same ID for different actions and both match, only the first action runs. `pipeline.Engine.Start` logs a warning for each such ID, and `ruleengine.ActionIDConflicts` returns the same list.
+
 Workflow-level `action_merge` values override the global block. An explicit `dedup: false` is preserved; omitting `dedup` inherits the global value. Processing a workflow with no exact configured policy returns an error instead of falling back to another workflow.
 
 No match is a successful empty plan, not an error.
+
+`pipeline.Engine.Plan` returns the plan without executing it, and `ruleengine.ExplainMismatch(rule, message)` names the first condition that kept a rule from matching. The runtime's `check` command combines the two; see [Try Rules Without Running Anything](cookbook.md#recipe-try-rules-without-running-anything).
 
 ## Timeouts and Retries
 
